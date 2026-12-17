@@ -112,6 +112,9 @@ dialog.drawer{margin:0 0 0 auto;height:100%;max-height:100%;border-radius:20px 0
 #picker button{aspect-ratio:1;border:0;border-radius:12px;padding:0;background:#EFEDE8;overflow:hidden;cursor:pointer}
 #picker img{width:100%;height:100%;object-fit:cover;display:block}
 .three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px}
+.person{width:100%;border:0;border-top:1px solid #EFEDE8;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.task{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #EFEDE8}
+.task>span{flex:1;min-width:0;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -275,7 +278,8 @@ function loadBirthdays() {
     if (month !== bdayMonth) return;
     var list = d.events.filter(function (e) { return e.type === "Birthday" && e.date >= from && e.date < to; });
     $("bdays").textContent = "";
-    list.forEach(function (b) { $("bdays").append(h("div", { class: "line", style: "justify-content:flex-start" }, h("span", { class: "badge", text: ordinal(Number(b.date.slice(8))) }), h("span", { text: b.title }))); });
+    list.forEach(function (b) { $("bdays").append(h("button", { class: "line person", onclick: function () { openWishes(b.title); } },
+      h("span", { class: "badge", text: ordinal(Number(b.date.slice(8))) }), h("span", { style: "flex:1;min-width:0" }, h("span", { text: b.title }), h("span", { class: "when muted", text: "Wish list and gift likes" })), h("span", { "aria-hidden": "true", text: "\u203a" }))); });
     if (!list.length) $("bdays").append(h("p", { class: "muted", text: "No birthdays this month." }));
   }).catch(function (e) {
     if (month !== bdayMonth || e.message === "auth") return;
@@ -321,6 +325,105 @@ function loadHome() {
   });
 }
 
+// ---------- Wish lists ----------
+// One record per person, matched by the name in the birthday's title
+function personName(title) {
+  return title.replace(/\b(birthday|b-?day)\b/gi, "").replace(/\b\d+(st|nd|rd|th)\b/gi, "").replace(/['\u2019]s\b/i, "").replace(/\s+/g, " ").trim() || title;
+}
+function linked(text) {
+  var box = h("div", { class: "field" });
+  text.split(/(https?:\/\/[^\s]+)/).forEach(function (part, i) {
+    box.append(i % 2 ? h("a", { href: part, target: "_blank", rel: "noopener noreferrer", text: part }) : part);
+  });
+  return box;
+}
+function openWishes(title) {
+  var name = personName(title), id = ("wish-" + name.toLowerCase()).slice(0, 60);
+  var body = h("div", { style: "display:flex;flex-direction:column;gap:14px" }, h("p", { class: "muted", text: "Loading..." }));
+  dialog(h("div", {}, h("div", { class: "row between", style: "margin:0;flex-wrap:nowrap" }, h("h3", { text: name }), h("button", { class: "btn round", "aria-label": "Close", text: "\u00d7", onclick: closeDialog })), body));
+  function view(item) {
+    body.textContent = "";
+    [["Wish list", item.wishlist], ["Likes to be gifted", item.likes]].forEach(function (s) {
+      body.append(h("div", {}, h("b", { text: s[0] }), linked(s[1] || "Nothing added yet")));
+    });
+    body.append(h("button", { class: "btn main", text: "Add or edit", onclick: function () { edit(item); } }));
+  }
+  function edit(item) {
+    var wish = h("textarea", { rows: "5", maxlength: "5000", placeholder: "One idea per line. Links welcome." });
+    var likes = h("textarea", { rows: "3", maxlength: "5000", placeholder: "Gift cards, experiences, favorite snacks..." });
+    wish.value = item.wishlist || ""; likes.value = item.likes || "";
+    var msg = h("p", { role: "alert", style: "margin:0;color:#A52A20;font-size:14px" });
+    var save = h("button", { class: "btn main", text: "Save" });
+    save.onclick = function () {
+      save.disabled = true; msg.textContent = "";
+      var next = { id: id, name: name, wishlist: wish.value.trim(), likes: likes.value.trim() };
+      api({ action: "save", kind: "wishes", item: next }).then(function () { view(next); toast("Saved"); })
+        .catch(function () { save.disabled = false; msg.textContent = "Couldn't save. Try again."; });
+    };
+    body.textContent = "";
+    body.append(h("label", { text: "Wish list" }, wish), h("label", { text: "Likes to be gifted" }, likes), msg,
+      h("div", { class: "row" }, h("button", { class: "btn", text: "Cancel", onclick: function () { view(item); } }), save));
+  }
+  api({ action: "list", kind: "wishes" }).then(function (d) {
+    view(d.items.filter(function (i) { return i.id === id; })[0] || {});
+  }).catch(function () { body.textContent = ""; body.append(h("p", { class: "muted", text: "Couldn't load the wish list." })); });
+}
+
+// ---------- Event tasks and sign-ups ----------
+function myName() { try { return localStorage.getItem("ourFamilyName") || ""; } catch (e) { return ""; } }
+function taskBox(ev) {
+  // Tasks belong to an event by its date and title
+  var key = ev.date + "|" + ev.title, tasks = [];
+  var list = h("div"), msg = h("p", { role: "alert", style: "margin:0;color:#A52A20;font-size:14px" });
+  var me = h("input", { maxlength: "60", placeholder: "Your name", autocomplete: "given-name" });
+  var input = h("input", { maxlength: "200", placeholder: "Bring dessert" });
+  me.value = myName();
+  me.oninput = function () { try { localStorage.setItem("ourFamilyName", me.value.trim()); } catch (e) {} draw(); };
+  function mine(items) { return items.filter(function (t) { return t.event === key; }); }
+  function fail() { msg.textContent = "Couldn't save. Try again."; draw(); }
+  function save(t) { msg.textContent = ""; return api({ action: "save", kind: "tasks", item: t }).then(function (r) { tasks = mine(r.items); draw(); }).catch(fail); }
+  // Check the latest copy first so one sign-up doesn't overwrite another
+  function claim(id, who, expected) {
+    msg.textContent = "";
+    api({ action: "list", kind: "tasks" }).then(function (d) {
+      var t = d.items.filter(function (x) { return x.id === id; })[0];
+      if (!t || t.who !== expected) { tasks = mine(d.items); draw(); msg.textContent = "That task just changed. Take another look."; return; }
+      t.who = who; return save(t);
+    }).catch(fail);
+  }
+  function draw() {
+    list.textContent = "";
+    if (!tasks.length) list.append(h("p", { class: "muted", text: "No tasks yet." }));
+    tasks.forEach(function (t) {
+      var row = h("div", { class: "task" }, h("span", {}, h("span", { text: t.name }), h("span", { class: "when muted", text: t.who ? t.who + " has this" : "Open" })));
+      if (!t.who) row.append(h("button", { class: "btn main", text: "Sign up", onclick: function () {
+        var who = me.value.trim();
+        if (!who) { msg.textContent = "Add your name first."; me.focus(); return; }
+        claim(t.id, who, "");
+      } }));
+      else if (t.who === me.value.trim()) row.append(h("button", { class: "btn", text: "Drop", onclick: function () { claim(t.id, "", t.who); } }));
+      row.append(h("button", { class: "btn round", "aria-label": "Remove task " + t.name, text: "\u00d7", onclick: function () {
+        if (this.textContent !== "?") { this.textContent = "?"; this.title = "Tap again to remove"; msg.textContent = "Tap ? again to remove that task."; return; }
+        msg.textContent = "";
+        api({ action: "remove", kind: "tasks", id: t.id }).then(function (r) { tasks = mine(r.items); draw(); }).catch(fail);
+      } }));
+      list.append(row);
+    });
+  }
+  var form = h("form", { class: "row", style: "flex-wrap:nowrap" }, input, h("button", { class: "btn", text: "Add" }));
+  form.onsubmit = function (e) {
+    e.preventDefault();
+    var name = input.value.trim();
+    if (!name) return;
+    input.value = "";
+    save({ name: name, event: key, who: "" });
+  };
+  list.append(h("p", { class: "muted", text: "Loading tasks..." }));
+  api({ action: "list", kind: "tasks" }).then(function (d) { tasks = mine(d.items); draw(); })
+    .catch(function () { list.textContent = ""; msg.textContent = "Couldn't load tasks."; });
+  return h("div", { style: "display:flex;flex-direction:column;gap:10px" }, h("b", { text: "Tasks" }), list, form, h("label", { text: "Signing up as" }, me), msg);
+}
+
 // ---------- Next 3 events (not birthdays or holidays) ----------
 function loadNext() {
   var found = [], from = iso(today);
@@ -341,9 +444,9 @@ function loadNext() {
     list.forEach(function (e) {
       var p = e.date.split("-"), d = new Date(p[0], p[1] - 1, p[2]);
       var when = d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + (e.time ? ", " + e.time : "");
-      box.append(h("div", { class: "line", style: "justify-content:flex-start" },
+      box.append(h("button", { class: "line person", onclick: function () { openEvent(e, d); } },
         h("span", { class: "badge", text: d.getDate() }),
-        h("span", { style: "min-width:0;overflow-wrap:anywhere" }, h("span", { text: e.title }), h("span", { class: "muted when", text: when }))));
+        h("span", { style: "flex:1;min-width:0;overflow-wrap:anywhere" }, h("span", { text: e.title }), h("span", { class: "muted when", text: when })), h("span", { "aria-hidden": "true", text: "\u203a" })));
     });
     if (!list.length) box.append(h("p", { class: "muted", text: "Nothing coming up." }));
   }).catch(function (e) {
@@ -383,7 +486,7 @@ function openDay(d) {
 function openEvent(e, d) {
   var notes = e.notes.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]*>/g, "");
   panel(e.title, [h("div", { class: "card " + e.type }, h("b", { text: e.type }), h("div", { text: longDate(d) }), h("div", { text: e.time || "All day" })),
-    e.where ? h("div", { class: "field", text: e.where }) : null, notes ? h("div", { class: "field", text: notes }) : null]);
+    e.where ? h("div", { class: "field", text: e.where }) : null, notes ? h("div", { class: "field", text: notes }) : null, taskBox(e)]);
 }
 function renderCal() {
   var y = cursor.getFullYear(), m = cursor.getMonth(), box = $("cal"), last = new Date(y, m + 1, 0).getDate(), n;
