@@ -111,6 +111,7 @@ dialog.drawer{margin:0 0 0 auto;height:100%;max-height:100%;border-radius:20px 0
 #picker{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-height:55vh;overflow:auto;padding:3px}
 #picker button{aspect-ratio:1;border:0;border-radius:12px;padding:0;background:#EFEDE8;overflow:hidden;cursor:pointer}
 #picker img{width:100%;height:100%;object-fit:cover;display:block}
+.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px}
 </style>
 </head>
 <body>
@@ -159,8 +160,9 @@ dialog.drawer{margin:0 0 0 auto;height:100%;max-height:100%;border-radius:20px 0
     <div id="cal"></div>
   </section>
 
-  <div class="two">
+  <div class="three">
     <section class="card"><div class="row between"><h2 id="bdayTitle"></h2><div class="row"><button class="btn round" id="bdayPrev" aria-label="Previous month">&larr;</button><button class="btn round" id="bdayNext" aria-label="Next month">&rarr;</button><a class="btn calLink" target="_blank" rel="noopener">View in Google</a></div></div><div id="bdays"><p class="muted">Loading...</p></div></section>
+    <section class="card"><h2 style="margin-bottom:16px">Other events</h2><div id="nextEvents"><p class="muted">Loading...</p></div></section>
     <section class="card"><h2 style="margin-bottom:16px">Upcoming holidays</h2><div id="holidays"></div></section>
   </div>
 
@@ -316,6 +318,37 @@ function loadHome() {
       t.style.backgroundImage = driveImg(id, 300); $("thumbs").append(t);
     });
     if (photoIds.length) showPhoto(0);
+  });
+}
+
+// ---------- Next 3 events (not birthdays or holidays) ----------
+function loadNext() {
+  var found = [], from = iso(today);
+  // The server returns up to 70 days at a time, so look ahead in blocks (about a year)
+  function block(n) {
+    var start = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 69 * n);
+    var end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 69);
+    return api({ action: "events", from: iso(start), to: iso(end) }).then(function (d) {
+      d.events.forEach(function (e) {
+        if (e.type !== "Event" || e.end < from) return;
+        if (!found.some(function (f) { return f.title === e.title && f.date === e.date && f.time === e.time; })) found.push(e);
+      });
+      return found.length < 3 && n < 4 ? block(n + 1) : found.slice(0, 3);
+    });
+  }
+  return block(0).then(function (list) {
+    var box = $("nextEvents"); box.textContent = "";
+    list.forEach(function (e) {
+      var p = e.date.split("-"), d = new Date(p[0], p[1] - 1, p[2]);
+      var when = d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + (e.time ? ", " + e.time : "");
+      box.append(h("div", { class: "line", style: "justify-content:flex-start" },
+        h("span", { class: "badge", text: d.getDate() }),
+        h("span", { style: "min-width:0;overflow-wrap:anywhere" }, h("span", { text: e.title }), h("span", { class: "muted when", text: when }))));
+    });
+    if (!list.length) box.append(h("p", { class: "muted", text: "Nothing coming up." }));
+  }).catch(function (e) {
+    if (e.message === "auth") return;
+    $("nextEvents").textContent = ""; $("nextEvents").append(h("p", { class: "muted", text: "Couldn't load events." }));
   });
 }
 
@@ -714,12 +747,12 @@ function route() {
   if (m) openBook(m[1], m[2]);
   else {
     fit(); renderCal();
-    if (!started) { started = true; loadHome().catch(fail("Couldn't load photos.")); loadBirthdays(); loadEvents(); poll(); }
+    if (!started) { started = true; loadHome().catch(fail("Couldn't load photos.")); loadBirthdays(); loadNext(); loadEvents(); poll(); }
   }
   scrollTo(0, 0);
 }
 addEventListener("hashchange", route);
-addEventListener("focus", function () { if (session && !$("homeView").hidden) { lastTouch = Date.now(); loadEvents(true); } });
+addEventListener("focus", function () { if (session && !$("homeView").hidden) { lastTouch = Date.now(); loadEvents(true); loadNext(); } });
 
 (function start() {
   if (API_URL.indexOf("https://") !== 0) { showGate("Not connected yet. Add your web app link in index.html."); return; }
