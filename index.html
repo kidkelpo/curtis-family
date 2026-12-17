@@ -293,7 +293,7 @@ $("bdayNext").onclick = function () { moveBirthdays(1); };
     var d = y % 2 ? new Date(y, 11, 24) : new Date(y, 10, 22 + ((11 - first) % 7));
     if (d < today) continue;
     n++;
-    $("holidays").append(h("div", { class: "line" }, h("span", { text: y % 2 ? "Christmas Eve" : "Thanksgiving" }), h("span", { class: "muted", text: y })));
+    $("holidays").append(h("div", { class: "line" }, h("span", { text: y % 2 ? "Christmas Eve" : "Thanksgiving Dinner" }), h("span", { class: "muted", text: y })));
   }
 })();
 
