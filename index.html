@@ -362,36 +362,81 @@ function linked(text) {
   });
   return box;
 }
+// Wish list items are stored as a small list inside the person's record. Older plain-text lists turn into items.
+function wishItems(raw) {
+  raw = String(raw || "").trim();
+  if (!raw) return [];
+  if (raw.charAt(0) === "[") { try { return JSON.parse(raw).filter(function (i) { return i && i.t; }).map(function (i) { return { id: String(i.id), t: String(i.t), p: i.p ? 1 : 0 }; }); } catch (e) {} }
+  return raw.split("\n").map(function (l) { return l.trim(); }).filter(Boolean).map(function (l, n) { return { id: "old" + n, t: l, p: 0 }; });
+}
+// A small confirmation window on top of whatever is open
+function confirmOver(title, text, yes, fn) {
+  var d = h("dialog");
+  function shut() { d.close(); d.remove(); }
+  d.append(h("div", {}, h("h3", { text: title }), h("p", { text: text }), h("div", { class: "row" },
+    h("button", { class: "btn", text: "Keep it", onclick: shut }), h("button", { class: "btn red", text: yes, onclick: function () { shut(); fn(); } }))));
+  d.addEventListener("cancel", function () { setTimeout(function () { d.remove(); }, 0); });
+  document.body.append(d); d.showModal();
+}
 function openWishes(title) {
   var name = personName(title), id = ("wish-" + name.toLowerCase()).slice(0, 60);
+  var state = { items: [], likes: "" }, q = Promise.resolve();
+  var list = h("div"), likesBox = h("div"), msg = h("p", { role: "alert", style: "margin:0;color:#A52A20;font-size:14px" });
+  var input = h("input", { maxlength: "300", placeholder: "Add an item or a link", "aria-label": "New wish list item" });
+  var form = h("form", { class: "row", style: "flex-wrap:nowrap" }, input, h("button", { class: "btn main", text: "Add" }));
   var body = h("div", { style: "display:flex;flex-direction:column;gap:14px" }, h("p", { class: "muted", text: "Loading..." }));
   dialog(h("div", {}, h("div", { class: "row between", style: "margin:0;flex-wrap:nowrap" }, h("h3", { text: name }), h("button", { class: "btn round", "aria-label": "Close", text: "\u00d7", onclick: closeDialog })), body));
-  function view(item) {
-    body.textContent = "";
-    [["Wish list", item.wishlist], ["Likes to be gifted", item.likes]].forEach(function (s) {
-      body.append(h("div", {}, h("b", { text: s[0] }), linked(s[1] || "Nothing added yet")));
+
+  function draw() {
+    list.textContent = "";
+    if (!state.items.length) list.append(h("p", { class: "muted", text: "Nothing added yet." }));
+    state.items.forEach(function (it) {
+      var text = linked(it.t); text.style.cssText = "border:0;padding:0;overflow-wrap:anywhere" + (it.p ? ";text-decoration:line-through;color:#67676F" : "");
+      var row = h("div", { class: "task" }, h("span", {}, text, it.p ? h("span", { class: "when muted", text: "Purchased" }) : null),
+        h("button", { class: it.p ? "btn" : "btn main", text: it.p ? "Undo" : "Purchased", "aria-label": (it.p ? "Mark not purchased: " : "Mark purchased: ") + it.t, onclick: function () { change(function (s) { s.items = s.items.map(function (x) { return x.id === it.id ? { id: x.id, t: x.t, p: x.p ? 0 : 1 } : x; }); }); } }),
+        h("button", { class: "btn round", "aria-label": "Remove " + it.t, text: "\u00d7", onclick: function () {
+          confirmOver("Remove this item?", it.t, "Remove item", function () { change(function (s) { s.items = s.items.filter(function (x) { return x.id !== it.id; }); }); });
+        } }));
+      list.append(row);
     });
-    body.append(h("button", { class: "btn main", text: "Add or edit", onclick: function () { edit(item); } }));
+    likesBox.textContent = "";
+    likesBox.append(h("b", { text: "Likes to be gifted" }), linked(state.likes || "Nothing added yet"),
+      h("button", { class: "btn", style: "align-self:flex-start;margin-top:8px", text: "Edit", onclick: editLikes }));
   }
-  function edit(item) {
-    var wish = h("textarea", { rows: "5", maxlength: "5000", placeholder: "One idea per line. Links welcome." });
-    var likes = h("textarea", { rows: "3", maxlength: "5000", placeholder: "Gift cards, experiences, favorite snacks..." });
-    wish.value = item.wishlist || ""; likes.value = item.likes || "";
-    var msg = h("p", { role: "alert", style: "margin:0;color:#A52A20;font-size:14px" });
-    var save = h("button", { class: "btn main", text: "Save" });
-    save.onclick = function () {
-      save.disabled = true; msg.textContent = "";
-      var next = { id: id, name: name, wishlist: wish.value.trim(), likes: likes.value.trim() };
-      api({ action: "save", kind: "wishes", item: next }).then(function () { view(next); toast("Saved"); })
-        .catch(function () { save.disabled = false; msg.textContent = "Couldn't save. Try again."; });
-    };
-    body.textContent = "";
-    body.append(h("label", { text: "Wish list" }, wish), h("label", { text: "Likes to be gifted" }, likes), msg,
-      h("div", { class: "row" }, h("button", { class: "btn", text: "Cancel", onclick: function () { view(item); } }), save));
+  // Apply a change on screen right away, then to the latest saved copy so two people's changes don't overwrite each other
+  function change(fn) {
+    msg.textContent = ""; fn(state); draw();
+    q = q.then(function () {
+      return api({ action: "list", kind: "wishes" }).then(function (d) {
+        var rec = d.items.filter(function (i) { return i.id === id; })[0] || {};
+        var s = { items: wishItems(rec.wishlist), likes: rec.likes || "" };
+        fn(s);
+        return api({ action: "save", kind: "wishes", item: { id: id, name: name, wishlist: JSON.stringify(s.items), likes: s.likes } }).then(function () { state = s; draw(); });
+      }).catch(function () { msg.textContent = "Couldn't save. Try again."; load(); });
+    });
   }
-  api({ action: "list", kind: "wishes" }).then(function (d) {
-    view(d.items.filter(function (i) { return i.id === id; })[0] || {});
-  }).catch(function () { body.textContent = ""; body.append(h("p", { class: "muted", text: "Couldn't load the wish list." })); });
+  function editLikes() {
+    var t = h("textarea", { rows: "3", maxlength: "2000", placeholder: "Gift cards, experiences, favorite snacks...", "aria-label": "Likes to be gifted" });
+    t.value = state.likes;
+    likesBox.textContent = "";
+    likesBox.append(h("label", { text: "Likes to be gifted" }, t), h("div", { class: "row", style: "margin-top:8px" },
+      h("button", { class: "btn", text: "Cancel", onclick: draw }), h("button", { class: "btn main", text: "Save", onclick: function () { var v = t.value.trim(); change(function (s) { s.likes = v; }); } })));
+    t.focus();
+  }
+  form.onsubmit = function (e) {
+    e.preventDefault();
+    var t = input.value.trim(); if (!t) return;
+    input.value = ""; var item = { id: uid(), t: t, p: 0 };
+    change(function (s) { s.items = s.items.filter(function (x) { return x.id !== item.id; }).concat(item); });
+  };
+  function load() {
+    return api({ action: "list", kind: "wishes" }).then(function (d) {
+      var rec = d.items.filter(function (i) { return i.id === id; })[0] || {};
+      state = { items: wishItems(rec.wishlist), likes: rec.likes || "" };
+      body.textContent = ""; body.append(h("div", {}, h("b", { text: "Wish list" }), list), form, h("div", {}, likesBox), msg); draw();
+    }).catch(function () { body.textContent = ""; body.append(h("p", { class: "muted", text: "Couldn't load the wish list." })); });
+  }
+  load();
 }
 
 // ---------- Event tasks and sign-ups ----------
