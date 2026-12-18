@@ -128,6 +128,33 @@ body.lock{overflow:hidden}
 .person{width:100%;border:0;border-top:1px solid #EFEDE8;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer}
 .task{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #EFEDE8}
 .task>span{flex:1;min-width:0;overflow-wrap:anywhere}
+
+/* full pages */
+.backlink{min-height:44px;display:flex;align-items:center;font-size:14px;font-weight:600;text-decoration:none}
+.stack{display:flex;flex-direction:column;gap:20px}
+.hero h1{margin:0}
+.avatar{width:64px;height:64px;border-radius:50%;background:#E3EEEA;color:#1F5C4C;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800;flex:none}
+.bar{height:10px;border-radius:999px;background:#EFEDE8;overflow:hidden}
+.fill{height:100%;background:#1F5C4C;border-radius:999px}
+.banner{padding:14px 16px;border-radius:14px;background:#E3EEEA;color:#1F5C4C;font-size:14px;font-weight:600;margin:0 0 8px}
+.wlist{list-style:none;margin:0;padding:0}
+.wi{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px 16px;padding:16px 0;border-top:1px solid #EFEDE8}
+.wi.isdone .wt{text-decoration:line-through;color:#67676F}
+.wmain{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:4px}
+.wside{flex:0 1 auto;display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0}
+.wt{font-size:16px;overflow-wrap:anywhere}
+.tag{padding:2px 10px;border-radius:999px;background:#F6ECCF;color:#6B4A00;font-size:12px;font-weight:700}
+.st{display:inline-flex;align-items:center;min-height:28px;padding:2px 12px;border-radius:999px;font-size:13px;font-weight:700}
+.st.open{background:#F3F2EE;color:#67676F}.st.claimed{background:#E3EEEA;color:#1F5C4C}.st.bought{background:#1F5C4C;color:#fff}
+.btn.text.red{color:#A52A20}
+.late{color:#A52A20;font-weight:700}
+.check{width:44px;height:44px;border-radius:50%;border:2px solid #1F5C4C;background:#fff;color:#fff;font:700 20px 'Plus Jakarta Sans',system-ui,sans-serif;cursor:pointer;flex:none;padding:0}
+.check[aria-checked=true]{background:#1F5C4C}
+.prefs{display:grid;grid-template-columns:max-content 1fr;gap:10px 18px;margin:0}
+.prefs dt{font-weight:700;font-size:14px}.prefs dd{margin:0;overflow-wrap:anywhere}
+.preview{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px 14px;border-radius:12px;background:#F3F2EE;font-size:14px}
+.two2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:600px){#pageView .card{padding:18px}#pageView h1{font-size:28px!important}.wside{width:100%}}
 </style>
 </head>
 <body>
@@ -147,7 +174,7 @@ body.lock{overflow:hidden}
 </div></div>
 
 <div class="wrap" id="homeView" hidden>
-  <header><h1>Curtis Family</h1><button class="btn text" id="signout">Sign out</button></header>
+  <header><h1>Curtis Family</h1><div class="row"><button class="btn text" id="who"></button><button class="btn text" id="signout">Sign out</button></div></header>
 
   <section class="card" id="boardCard">
     <div class="row between"><h2>Whiteboard</h2><div class="row" id="tools">
@@ -213,6 +240,8 @@ body.lock{overflow:hidden}
   <div class="split"><div class="card list" id="list"></div><article class="card detail" id="detail"></article></div>
 </div>
 
+<div class="wrap sub" id="pageView" hidden></div>
+
 <dialog id="dlg"></dialog>
 <div id="toast" role="status" hidden><span id="toastText"></span><button class="btn" id="undo">Undo</button><button class="btn round" id="dismiss" aria-label="Dismiss">&times;</button></div>
 
@@ -228,7 +257,7 @@ function h(tag, props) {
     else if (k.slice(0, 2) === "on") el[k] = props[k];
     else el.setAttribute(k, props[k]);
   });
-  [].slice.call(arguments, 2).forEach(function (c) { if (c) el.append(c); });
+  [].slice.call(arguments, 2).forEach(function add(c) { if (Array.isArray(c)) c.forEach(add); else if (c) el.append(c); });
   return el;
 }
 
@@ -272,7 +301,7 @@ function confirmBox(title, text, yes, no, fn) {
 
 // ---------- Sign in ----------
 function showGate(msg) {
-  $("gate").hidden = false; $("homeView").hidden = $("bookView").hidden = true;
+  $("gate").hidden = false; $("homeView").hidden = $("bookView").hidden = $("pageView").hidden = true;
   $("gateMsg").textContent = msg || ""; if ($("dlg").open) closeDialog();
 }
 $("ask").onsubmit = function (e) {
@@ -286,7 +315,7 @@ $("ask").onsubmit = function (e) {
 };
 $("again").onclick = function () { $("sent").hidden = true; $("ask").hidden = false; };
 $("signout").onclick = function () {
-  api({ action: "signout" }).catch(function () {}).then(function () { keep(""); location.hash = ""; location.reload(); });
+  api({ action: "signout" }).catch(function () {}).then(function () { keep(""); setName(""); location.hash = ""; location.reload(); });
 };
 
 // ---------- Home: birthdays, photos, holidays ----------
@@ -303,8 +332,8 @@ function loadBirthdays() {
     if (month !== bdayMonth) return;
     var list = d.events.filter(function (e) { return e.type === "Birthday" && e.date >= from && e.date < to; });
     $("bdays").textContent = "";
-    list.forEach(function (b) { $("bdays").append(h("button", { class: "line person", onclick: function () { openWishes(b.title); } },
-      h("span", { class: "badge", text: ordinal(Number(b.date.slice(8))) }), h("span", { style: "flex:1;min-width:0" }, h("span", { text: b.title }), h("span", { class: "when muted", text: "Wish list and gift likes" })), h("span", { "aria-hidden": "true", text: "\u203a" }))); });
+    list.forEach(function (b) { $("bdays").append(h("button", { class: "line person", onclick: function () { location.hash = wishHash(b.title, b.date); } },
+      h("span", { class: "badge", text: ordinal(Number(b.date.slice(8))) }), h("span", { style: "flex:1;min-width:0" }, h("span", { text: b.title }), h("span", { class: "when muted", text: "Wish list" })), h("span", { "aria-hidden": "true", text: "\u203a" }))); });
     if (!list.length) $("bdays").append(h("p", { class: "muted", text: "No birthdays this month." }));
   }).catch(function (e) {
     if (month !== bdayMonth || e.message === "auth") return;
@@ -363,13 +392,6 @@ function linked(text) {
   return box;
 }
 // Wish list items are stored as a small list inside the person's record. Older plain-text lists turn into items.
-function wishItems(raw) {
-  raw = String(raw || "").trim();
-  if (!raw) return [];
-  if (raw.charAt(0) === "[") { try { return JSON.parse(raw).filter(function (i) { return i && i.t; }).map(function (i) { return { id: String(i.id), t: String(i.t), p: i.p ? 1 : 0 }; }); } catch (e) {} }
-  return raw.split("\n").map(function (l) { return l.trim(); }).filter(Boolean).map(function (l, n) { return { id: "old" + n, t: l, p: 0 }; });
-}
-// A small confirmation window on top of whatever is open
 function confirmOver(title, text, yes, fn, no, cls) {
   var d = h("dialog");
   function shut() { d.close(); d.remove(); }
@@ -378,158 +400,444 @@ function confirmOver(title, text, yes, fn, no, cls) {
   d.addEventListener("cancel", function () { setTimeout(function () { d.remove(); }, 0); });
   document.body.append(d); d.showModal();
 }
-function openWishes(title) {
-  var name = personName(title), id = ("wish-" + name.toLowerCase()).slice(0, 60);
-  var base = { items: [], likes: "" }, draft = { items: [], likes: "" }, saving = false;
-  var list = h("div"), msg = h("p", { role: "alert", style: "margin:0;color:#A52A20;font-size:14px" });
-  var likes = h("textarea", { rows: "3", maxlength: "2000", placeholder: "Gift cards, experiences, favorite snacks...", "aria-label": "Likes to be gifted" });
-  likes.oninput = function () { draft.likes = likes.value; };
-  var input = h("input", { maxlength: "300", placeholder: "Add an item or a link", "aria-label": "New wish list item" });
-  var form = h("form", { class: "row", style: "flex-wrap:nowrap" }, input, h("button", { class: "btn main", text: "Add" }));
-  var saveBtn = h("button", { class: "btn main", text: "Save changes", onclick: save });
-  var body = h("div", { style: "display:flex;flex-direction:column;gap:14px;flex:1;overflow:auto" }, h("p", { class: "muted", text: "Loading..." }));
-  function dirty() { return JSON.stringify(draft) !== JSON.stringify(base); }
-  function leave() { if (!dirty()) return closeDialog(); confirmOver("Discard changes?", "Your changes to this wish list have not been saved.", "Discard", closeDialog, "Keep editing"); }
-  dialog(h("div", { style: "height:100%" }, h("div", { class: "row between", style: "margin:0;flex-wrap:nowrap" }, h("h3", { text: name }), h("button", { class: "btn round", "aria-label": "Close", text: "\u00d7", onclick: leave })), body,
-    h("div", { class: "row", style: "flex-wrap:nowrap" }, h("button", { class: "btn", text: "Cancel", onclick: leave }), saveBtn)), true);
-
-  function draw() {
-    list.textContent = "";
-    if (!draft.items.length) list.append(h("p", { class: "muted", text: "Nothing added yet." }));
-    draft.items.forEach(function (it) {
-      var text = linked(it.t); text.style.cssText = "border:0;padding:0;overflow-wrap:anywhere" + (it.p ? ";text-decoration:line-through;color:#67676F" : "");
-      list.append(h("div", { class: "task" }, h("span", {}, text, it.p ? h("span", { class: "when muted", text: "Purchased" }) : null),
-        h("button", { class: it.p ? "btn" : "btn main", text: it.p ? "Undo" : "Purchased", "aria-label": (it.p ? "Mark not purchased: " : "Mark purchased: ") + it.t, onclick: function () { it.p = it.p ? 0 : 1; draw(); } }),
-        h("button", { class: "btn round", "aria-label": "Remove " + it.t, text: "\u00d7", onclick: function () { draft.items = draft.items.filter(function (x) { return x.id !== it.id; }); draw(); } })));
-    });
-  }
-  form.onsubmit = function (e) {
+// ---------- Who is using the site ----------
+var ourName = "";
+try { ourName = localStorage.getItem("ourName") || ""; } catch (e) {}
+function showWho() { var b = $("who"); if (b) b.textContent = ourName ? ourName + " \u00b7 change" : ""; }
+function setName(v) { ourName = v; try { v ? localStorage.setItem("ourName", v) : localStorage.removeItem("ourName"); } catch (e) {} showWho(); }
+function same(a, b) { return String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase(); }
+function askName(change) {
+  var input = h("input", { type: "text", maxlength: "40", autocomplete: "given-name", "aria-label": "Your name", value: ourName });
+  var msg = h("p", { role: "alert", style: "margin:0;color:#A52A20;font-size:14px" });
+  function cancel() { $("dlg").oncancel = null; closeDialog(); }
+  var form = h("form", { onsubmit: function (e) {
     e.preventDefault();
-    var t = input.value.trim(); if (!t) return;
-    input.value = ""; draft.items.push({ id: uid(), t: t, p: 0 }); draw();
-  };
-  // Save applies only what changed on top of the latest saved copy, so another person's edits are not lost
-  function save() {
-    if (saving) return;
-    if (!dirty()) return closeDialog();
-    saving = true; saveBtn.disabled = true; saveBtn.textContent = "Saving..."; msg.textContent = "";
-    var was = {}; base.items.forEach(function (x) { was[x.id] = x; });
-    var now = {}; draft.items.forEach(function (x) { now[x.id] = x; });
-    api({ action: "list", kind: "wishes" }).then(function (d) {
-      var rec = d.items.filter(function (i) { return i.id === id; })[0] || {};
-      var items = wishItems(rec.wishlist).filter(function (x) { return !(was[x.id] && !now[x.id]); }).map(function (x) { return now[x.id] && was[x.id] && now[x.id].p !== was[x.id].p ? { id: x.id, t: x.t, p: now[x.id].p } : x; });
-      var have = {}; items.forEach(function (x) { have[x.id] = 1; });
-      draft.items.forEach(function (x) { if (!was[x.id] && !have[x.id]) items.push(x); });
-      var lk = draft.likes !== base.likes ? draft.likes : (rec.likes || "");
-      return api({ action: "save", kind: "wishes", item: { id: id, name: name, wishlist: JSON.stringify(items), likes: lk } });
-    }).then(function () { toast("Wish list saved"); closeDialog(); })
-      .catch(function (err) { saving = false; saveBtn.disabled = false; saveBtn.textContent = "Save changes"; msg.textContent = "Couldn't save (" + (err && err.message || "error") + "). Your changes are still here. Try again."; });
-  }
-  api({ action: "list", kind: "wishes" }).then(function (d) {
-    var rec = d.items.filter(function (i) { return i.id === id; })[0] || {};
-    base = { items: wishItems(rec.wishlist), likes: rec.likes || "" };
-    draft = JSON.parse(JSON.stringify(base)); likes.value = draft.likes;
-    body.textContent = ""; body.append(h("div", {}, h("b", { text: "Wish list" }), list), form, h("label", { text: "Likes to be gifted" }, likes), msg); draw();
-  }).catch(function () { body.textContent = ""; body.append(h("p", { class: "muted", text: "Couldn't load the wish list." })); });
+    var v = input.value.trim();
+    if (!v) { msg.textContent = "Type your name so the family can see who is getting what."; return; }
+    cancel(); setName(v);
+  } }, h("h3", { text: "What's your name?" }), h("p", { class: "muted", text: "We use it to show who is getting which gift and who signed up for a task." }),
+    h("label", { text: "Your name" }, input), msg,
+    h("div", { class: "row", style: "margin-top:12px" }, change ? h("button", { type: "button", class: "btn", text: "Cancel", onclick: cancel }) : null, h("button", { class: "btn main", text: "Continue" })));
+  dialog(form);
+  $("dlg").oncancel = change ? null : function (e) { e.preventDefault(); };
+  setTimeout(function () { input.focus(); }, 0);
 }
 
-// ---------- Event tasks and sign-ups ----------
-// Tasks and names are fetched ahead of time, and changes show right away while they save in the background
-var TASKS = null, NAMES = [], taskQ = Promise.resolve();
-function fetchTasks() { return api({ action: "list", kind: "tasks" }).then(function (d) { TASKS = d.items; return d.items; }); }
-function prefetchTasks() {
-  fetchTasks().catch(function () {});
+// ---------- Full pages: shared helpers ----------
+function wishHash(title, date) { return "#/wish/" + encodeURIComponent(title) + "/" + date; }
+function taskHash(title, date) { return "#/tasks/" + encodeURIComponent(title) + "/" + date; }
+function parseDate(s) { var p = s.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
+function shortDate(s) { return parseDate(s).toLocaleDateString("en-US", { month: "long", day: "numeric" }); }
+function pageUrl(hash) { return location.origin + location.pathname + hash; }
+function fixLink(u) { u = String(u || "").trim(); if (!u) return ""; return /^https?:\/\//i.test(u) ? u : "https://" + u; }
+var pageTok = 0;
+function showPage(node) {
+  var v = $("pageView"); v.textContent = "";
+  v.append(h("a", { href: "#/", class: "backlink", text: "\u2190 Back to Curtis Family" }), node);
+}
+function bar(done, total, label) {
+  var pct = total ? Math.round(done * 100 / total) : 0;
+  return h("div", { class: "bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct), "aria-label": label },
+    h("div", { class: "fill", style: "width:" + pct + "%" }));
+}
+function field(label, input) { return h("label", { text: label }, input); }
+function namesList() {
+  var dl = h("datalist", { id: "nameList" });
+  NAMES.forEach(function (n) { dl.append(h("option", { value: n })); });
+  return dl;
+}
+var NAMES = [];
+function prefetchNames() {
   api({ action: "list", kind: "contacts" }).then(function (d) { NAMES = d.items.filter(function (c) { return c.name; }).map(function (c) { return c.name.split(" ")[0]; }); }).catch(function () {});
 }
-function queueTask(fn) { taskQ = taskQ.then(fn).catch(function () {}); return taskQ; }
-// The event card only shows a Tasks button. The list itself opens in a flyout that saves when you tap Save.
-function taskBox(ev, d) {
-  var key = ev.date + "|" + ev.title;
-  var btn = h("button", { class: "btn", text: "Tasks", onclick: function () { openTasks(ev, d); } });
-  function count() { if (TASKS) { var n = TASKS.filter(function (t) { return t.event === key; }).length; btn.textContent = n ? "Tasks (" + n + ")" : "Tasks"; } }
-  count(); fetchTasks().then(count).catch(function () {});
-  return btn;
-}
-function openTasks(ev, d) {
-  var key = ev.date + "|" + ev.title, base = [], draft = [], saving = false, saved = false;
-  var list = h("div"), msg = h("p", { role: "alert", style: "margin:0;color:#A52A20;font-size:14px" });
-  var input = h("input", { maxlength: "200", placeholder: "Bring dessert", "aria-label": "New task" });
-  var names = h("datalist", { id: "taskNames" });
-  var assign = h("input", { maxlength: "60", placeholder: "Assign to (optional)", "aria-label": "Assign to (optional)", list: "taskNames", autocomplete: "off" });
-  var saveBtn = h("button", { class: "btn main", text: "Save changes", onclick: save });
-  var send = h("button", { class: "btn", text: "Send tasks to group chat", onclick: function () {
-    confirmOver("Send to the family chat?", "This posts the saved task list to the GroupMe group.", "Send", function () {
-      msg.textContent = "";
-      api({ action: "announceTasks", key: key }).then(function () { toast("Sent to the group chat"); })
-        .catch(function (e) { msg.textContent = e.message === "nobot" ? "GroupMe isn't connected yet." : "Couldn't send. Try again."; });
-    }, "Cancel", "btn main");
-  } });
-  var body = h("div", { style: "display:flex;flex-direction:column;gap:14px;flex:1;overflow:auto" }, h("p", { class: "muted", text: "Loading tasks..." }));
-  function dirty() { return JSON.stringify(draft) !== JSON.stringify(base); }
-  function back() { openEvent(ev, d); }
-  function leave() { if (!dirty()) return back(); confirmOver("Discard changes?", "Your changes to these tasks have not been saved.", "Discard", back, "Keep editing"); }
-  dialog(h("div", { style: "height:100%" }, h("div", { class: "row between", style: "margin:0;flex-wrap:nowrap" }, h("h3", { text: "Tasks: " + ev.title }), h("button", { class: "btn round", "aria-label": "Close", text: "\u00d7", onclick: leave })), body,
-    h("div", { class: "row", style: "flex-wrap:nowrap" }, h("button", { class: "btn", text: "Cancel", onclick: leave }), saveBtn)), true);
+function postToChat(text) { return api({ action: "postChat", text: text }); }
 
-  // Sign up opens its own small window on top of the flyout
-  function askName(t) {
-    var dlg = h("dialog"), nameIn = h("input", { maxlength: "60", placeholder: "Enter your name", autocomplete: "off", list: "taskNames", "aria-label": "Enter your name" });
-    function shut() { dlg.close(); dlg.remove(); }
-    var f = h("form", {}, h("h3", { text: "Assign to" }), nameIn, h("div", { class: "row" },
-      h("button", { type: "button", class: "btn", text: "Cancel", onclick: shut }), h("button", { class: "btn main", text: "Sign up" })));
-    f.onsubmit = function (e) { e.preventDefault(); var v = nameIn.value.trim(); if (!v) { nameIn.focus(); return; } shut(); t.who = v; draw(); };
-    dlg.append(f); dlg.addEventListener("cancel", function () { setTimeout(function () { dlg.remove(); }, 0); });
-    document.body.append(dlg); dlg.showModal(); nameIn.focus();
-  }
-  function draw() {
-    list.textContent = ""; send.hidden = dirty() || !base.length;
-    if (!draft.length) list.append(h("p", { class: "muted", text: "No tasks yet." }));
-    draft.forEach(function (t) {
-      var row = h("div", { class: "task" }, h("span", {}, h("span", { text: t.name }), h("span", { class: "when muted", text: t.who ? t.who + " has this" : "Open" })));
-      if (!t.who) row.append(h("button", { class: "btn main", text: "Sign up", onclick: function () { askName(t); } }));
-      else row.append(h("button", { class: "btn", text: "Drop", onclick: function () { t.who = ""; draw(); } }));
-      row.append(h("button", { class: "btn round", "aria-label": "Remove task " + t.name, text: "\u00d7", onclick: function () { draft = draft.filter(function (x) { return x.id !== t.id; }); draw(); } }));
-      list.append(row);
-    });
-  }
-  var form = h("form", { style: "display:flex;flex-direction:column;gap:8px" }, h("b", { text: "Add new task" }), input, assign, h("button", { class: "btn", text: "Add task" }));
-  form.onsubmit = function (e) {
-    e.preventDefault();
-    var name = input.value.trim(); if (!name) return;
-    draft.push({ id: "new" + uid(), name: name, event: key, who: assign.value.trim() });
-    input.value = assign.value = ""; draw();
-  };
-  // Save applies only what changed on top of the latest saved copy, so one person's sign-up doesn't overwrite another's
-  function save() {
-    if (saving) return;
-    if (!dirty()) return back();
-    saving = true; saveBtn.disabled = true; saveBtn.textContent = "Saving..."; msg.textContent = "";
-    var was = {}, now = {}, skipped = 0;
-    base.forEach(function (t) { was[t.id] = t; }); draft.forEach(function (t) { now[t.id] = t; });
-    api({ action: "list", kind: "tasks" }).then(function (r) {
-      var latest = {}; r.items.forEach(function (t) { latest[t.id] = t; });
-      var steps = [];
-      base.forEach(function (t) { if (!now[t.id] && latest[t.id]) steps.push({ action: "remove", kind: "tasks", id: t.id }); });
-      base.forEach(function (t) {
-        var n = now[t.id], l = latest[t.id];
-        if (!n || n.who === t.who || !l) return;
-        if (l.who !== t.who) { skipped++; return; }
-        steps.push({ action: "save", kind: "tasks", item: Object.assign({}, l, { who: n.who }) });
+// ---------- Wish list page ----------
+function wishItems(raw) {
+  raw = String(raw || "").trim();
+  if (!raw) return [];
+  if (raw.charAt(0) === "[") {
+    try {
+      return JSON.parse(raw).filter(function (i) { return i && i.t; }).map(function (i) {
+        return { id: String(i.id), t: String(i.t), pr: i.pr ? String(i.pr) : "", st: i.st ? String(i.st) : "", u: i.u ? String(i.u) : "", n: i.n ? String(i.n) : "",
+          top: i.top ? 1 : 0, s: i.s || (i.p ? "bought" : "open"), by: i.by ? String(i.by) : "", a: i.a ? String(i.a) : "" };
       });
-      draft.forEach(function (t) { if (!was[t.id]) steps.push({ action: "save", kind: "tasks", item: { name: t.name, event: key, who: t.who } }); });
-      return steps.reduce(function (p, s) { return p.then(function () { return api(s); }); }, Promise.resolve());
-    }).then(function () { return fetchTasks(); }).then(function () {
-      toast(skipped ? "Saved. " + skipped + " task(s) were changed by someone else and left as they are." : "Tasks saved"); back();
-    }).catch(function (err) { saving = false; saveBtn.disabled = false; saveBtn.textContent = "Save changes"; msg.textContent = "Couldn't save (" + (err && err.message || "error") + "). Your changes are still here. Try again."; });
+    } catch (e) {}
   }
-  NAMES.forEach(function (n) { names.append(h("option", { value: n })); });
-  fetchTasks().then(function (items) {
-    base = items.filter(function (t) { return t.event === key; }).map(function (t) { return { id: t.id, name: t.name, event: t.event, who: t.who || "" }; });
-    draft = JSON.parse(JSON.stringify(base));
-    body.textContent = ""; body.append(h("div", {}, h("b", { text: "Tasks" }), list), send, form, names, msg); draw();
-  }).catch(function () { body.textContent = ""; body.append(h("p", { class: "muted", text: "Couldn't load tasks." })); });
+  return raw.split("\n").map(function (l) { return l.trim(); }).filter(Boolean).map(function (l, n) { return { id: "old" + n, t: l, pr: "", st: "", u: "", n: "", top: 0, s: "open", by: "", a: "" }; });
+}
+function wishPrefs(rec) {
+  var p = {};
+  try { p = JSON.parse(rec.prefs || "{}") || {}; } catch (e) {}
+  if (!p.likes && rec.likes) p.likes = rec.likes;
+  return p;
+}
+function expired(bday) { if (!bday) return false; var d = parseDate(bday); d.setMonth(d.getMonth() + 1); return d < today; }
+// A list disappears a month after the birthday has passed
+function cleanupWishes() {
+  api({ action: "list", kind: "wishes" }).then(function (d) {
+    d.items.forEach(function (r) { if (expired(r.bday)) api({ action: "remove", kind: "wishes", id: r.id }).catch(function () {}); });
+  }).catch(function () {});
+}
+var wp = null, wishQ = Promise.resolve();
+// Every change reads the latest saved copy first, so other people's edits are never lost
+function wishMutate(fn) {
+  var run = wishQ.then(function () {
+    return api({ action: "list", kind: "wishes" }).then(function (d) {
+      var rec = d.items.filter(function (x) { return x.id === wp.id; })[0] || {};
+      var m = { items: wishItems(rec.wishlist), prefs: wishPrefs(rec), bday: rec.bday || wp.date };
+      fn(m);
+      return api({ action: "save", kind: "wishes", item: { id: wp.id, name: wp.name, wishlist: JSON.stringify(m.items), likes: String(m.prefs.likes || ""), prefs: JSON.stringify(m.prefs), bday: m.bday } }).then(function () { return m; });
+    });
+  });
+  wishQ = run.catch(function () {});
+  return run;
+}
+function isOwner() { return !!ourName && wp.name.split(/\s*(?:&|,|\band\b)\s*/i).some(function (n) { return same(n, ourName); }); }
+function openWishPage(title, date) {
+  var name = personName(title), tok = ++pageTok, age = (title.match(/(\d+)(?:st|nd|rd|th)/) || [])[1];
+  wp = { id: ("wish-" + name.toLowerCase()).slice(0, 60), name: name, title: title, date: date, age: age || "", loaded: false, exists: false, items: [], prefs: {}, filter: "All" };
+  drawWish();
+  api({ action: "list", kind: "wishes" }).then(function (d) {
+    if (tok !== pageTok) return;
+    var rec = d.items.filter(function (x) { return x.id === wp.id; })[0];
+    if (rec && expired(rec.bday)) { api({ action: "remove", kind: "wishes", id: rec.id }).catch(function () {}); rec = null; }
+    wp.loaded = true; wp.exists = !!rec;
+    if (rec) { wp.items = wishItems(rec.wishlist); wp.prefs = wishPrefs(rec); }
+    drawWish();
+  }).catch(function (e) { if (e.message !== "auth" && tok === pageTok) { $("pageView").append(h("p", { role: "alert", style: "color:#A52A20", text: "Couldn't load the wish list. Reload to try again." })); } });
+}
+function reloadWish() { var w = wp; openWishPage(w.title, w.date); }
+// Apply a change on screen right away, then save it. If saving fails, show what is really saved.
+function wishAct(fn, okText, undo) {
+  var tok = pageTok;
+  var local = { items: wp.items, prefs: wp.prefs, bday: wp.date }; fn(local); wp.items = local.items; wp.prefs = local.prefs; drawWish();
+  wishMutate(fn).then(function (m) {
+    if (tok !== pageTok) return;
+    wp.items = m.items; wp.prefs = m.prefs; wp.exists = true; drawWish();
+    if (okText) toast(okText, undo);
+  }).catch(function (e) { if (e.message === "auth") return; toast("Couldn't save that. Showing what is saved."); if (tok === pageTok) reloadWish(); });
+}
+function itemStatus(it, owner) {
+  var mine = same(it.by, ourName);
+  if (it.s === "bought") return { text: mine ? "You bought this" : "Purchased by " + it.by, cls: "st bought" };
+  if (it.s === "claimed") return { text: mine ? "You're getting this" : it.by + " is getting this", cls: "st claimed" };
+  return { text: "Available", cls: "st open" };
+}
+function wishRow(it, owner) {
+  var mine = same(it.by, ourName), stt = itemStatus(it, owner);
+  var title = h("b", { class: "wt" });
+  var link = it.u && /^https?:\/\//i.test(it.u) ? it.u : "";
+  title.append(link ? h("a", { href: link, target: "_blank", rel: "noopener noreferrer", text: it.t }) : it.t);
+  var meta = [it.pr, it.st].filter(Boolean).join(" \u00b7 ");
+  var actions = h("div", { class: "row" });
+  function act(text, cls, fn) { actions.append(h("button", { class: "btn " + cls, text: text, onclick: fn })); }
+  function setStatus(s, by) { wishAct(function (m) { m.items.forEach(function (i) { if (i.id === it.id) { i.s = s; i.by = by; } }); }); }
+  if (!owner) {
+    if (it.s === "open") act("I'll get this", "main", function () {
+      wishAct(function (m) { m.items.forEach(function (i) { if (i.id === it.id && i.s === "open") { i.s = "claimed"; i.by = ourName; } }); });
+    });
+    if (it.s === "claimed" && mine) { act("Mark purchased", "main", function () { setStatus("bought", ourName); }); act("Not getting it", "", function () { setStatus("open", ""); }); }
+    if (it.s === "bought" && mine) act("Not purchased", "", function () { setStatus("claimed", ourName); });
+  }
+  act("Edit", "text", function () { wishForm(it); });
+  act("Delete", "text red", function () {
+    confirmOver("Delete this wish?", it.t, "Delete", function () {
+      wishAct(function (m) { m.items = m.items.filter(function (i) { return i.id !== it.id; }); }, "Deleted " + it.t, function () {
+        wishAct(function (m) { if (!m.items.some(function (i) { return i.id === it.id; })) m.items.push(it); });
+      });
+    }, "Keep it");
+  });
+  return h("li", { class: "wi" },
+    h("div", { class: "wmain" }, h("div", { class: "row", style: "gap:8px" }, title, it.top ? h("span", { class: "tag", text: "Most wanted" }) : null),
+      meta ? h("div", { class: "muted", text: meta }) : null,
+      it.n ? h("div", { class: "muted", text: it.n }) : null,
+      it.a && !same(it.a, wp.name) ? h("div", { class: "muted", text: "Added by " + it.a }) : null),
+    h("div", { class: "wside" }, h("span", { class: stt.cls, text: stt.text }), actions));
+}
+function drawWish() {
+  var box = h("div", { class: "stack" }), owner = isOwner();
+  var days = Math.round((parseDate(wp.date) - today) / 864e5);
+  var when = days < 0 ? "Birthday was " + (-days) + (days === -1 ? " day ago" : " days ago") : days === 0 ? "Today" : days === 1 ? "1 day to go" : days + " days to go";
+  var covered = wp.items.filter(function (i) { return i.s !== "open"; }).length;
+  box.append(h("section", { class: "card hero" },
+    h("div", { class: "row", style: "flex-wrap:nowrap;gap:16px" }, h("div", { class: "avatar", "aria-hidden": "true", text: wp.name.charAt(0).toUpperCase() }),
+      h("div", { style: "min-width:0" }, h("h1", { style: "font-size:34px", text: wp.name + (/s$/i.test(wp.name) ? "\u2019" : "\u2019s") + " birthday" }),
+        h("div", { class: "muted", text: (wp.age ? "Turns " + wp.age + " on " : "On ") + shortDate(wp.date) + " \u00b7 " + when }))),
+    wp.exists && wp.items.length ? h("div", { style: "margin-top:18px" }, h("div", { class: "row between", style: "margin-bottom:8px" }, h("b", { text: "Gifts covered" }), h("span", { class: "muted", text: covered + " of " + wp.items.length })), bar(covered, wp.items.length, "Gifts covered")) : null));
+  if (!wp.loaded) { box.append(h("p", { class: "muted", text: "Loading..." })); showPage(box); return; }
+  if (!wp.exists) {
+    box.append(h("section", { class: "card", style: "text-align:center" }, h("h2", { text: "No wish list yet" }),
+      h("p", { class: "muted", text: "Start one so the family knows what " + wp.name + " would love." }),
+      h("button", { class: "btn main", text: "Create wish list", onclick: createWish })));
+    showPage(box); return;
+  }
+  if (owner) box.append(h("div", { class: "banner", role: "note", text: "This is your own wish list. Add what you would love and the family will see it." }));
+  var filters = ["All", "Still needed", "Claimed", "Purchased"];
+  var shown = wp.items.filter(function (i) {
+    return wp.filter === "All" || (wp.filter === "Still needed" && i.s === "open") || (wp.filter === "Claimed" && i.s === "claimed") || (wp.filter === "Purchased" && i.s === "bought");
+  });
+  var list = h("ul", { class: "wlist" });
+  shown.forEach(function (i) { list.append(wishRow(i, owner)); });
+  box.append(h("section", { class: "card" },
+    h("div", { class: "row between" }, h("h2", { text: "Wish list" }), h("button", { class: "btn main", text: "Add a wish", onclick: function () { wishForm(null); } })),
+    h("div", { class: "row", style: "margin-bottom:8px" }, filters.map(function (f) {
+      return h("button", { class: "chip filter", "aria-pressed": String(wp.filter === f), text: f, onclick: function () { wp.filter = f; drawWish(); } });
+    })),
+    shown.length ? list : h("p", { class: "muted", text: wp.items.length ? "Nothing here with that filter." : "No wishes yet. Add the first one." })));
+  var p = wp.prefs, rows = [["Sizes", p.sizes], ["Favorite colors", p.colors], ["Favorite stores", p.stores], ["Likes", p.likes], ["Please avoid", p.avoid], ["Gift cards", p.cards ? "Welcome" : ""]].filter(function (r) { return r[1]; });
+  box.append(h("section", { class: "card" },
+    h("div", { class: "row between" }, h("h2", { text: "Gift preferences" }), h("button", { class: "btn", text: "Edit", onclick: prefsForm })),
+    rows.length ? h("dl", { class: "prefs" }, rows.map(function (r) { return [h("dt", { text: r[0] }), h("dd", { text: r[1] })]; }).reduce(function (a, b) { return a.concat(b); }, []))
+      : h("p", { class: "muted", text: "No preferences yet. Sizes, colors, stores and things to avoid help a lot." })));
+  showPage(box);
+}
+function wishForm(it) {
+  var f = {
+    t: h("input", { type: "text", maxlength: "120", value: it ? it.t : "", required: "required" }),
+    u: h("input", { type: "text", inputmode: "url", maxlength: "500", value: it ? it.u : "", placeholder: "Optional" }),
+    pr: h("input", { type: "text", maxlength: "30", value: it ? it.pr : "", placeholder: "$25" }),
+    st: h("input", { type: "text", maxlength: "60", value: it ? it.st : "", placeholder: "Optional" }),
+    n: h("textarea", { rows: "2", maxlength: "300", placeholder: "Size, color, anything helpful" }),
+    top: h("input", { type: "checkbox", style: "width:24px;min-height:24px" })
+  };
+  f.n.value = it ? it.n : ""; f.top.checked = !!(it && it.top);
+  var msg = h("p", { role: "alert", style: "margin:0;color:#A52A20;font-size:14px" });
+  var form = h("form", { onsubmit: function (e) {
+    e.preventDefault();
+    var t = f.t.value.trim();
+    if (!t) { msg.textContent = "Give the wish a name."; return; }
+    var vals = { t: t, u: fixLink(f.u.value), pr: f.pr.value.trim(), st: f.st.value.trim(), n: f.n.value.trim(), top: f.top.checked ? 1 : 0 };
+    var id = it ? it.id : uid();
+    closeDialog();
+    wishAct(function (m) {
+      var cur = m.items.filter(function (i) { return i.id === id; })[0];
+      if (cur) Object.keys(vals).forEach(function (k) { cur[k] = vals[k]; });
+      else if (!it) m.items.push(Object.assign({ id: id, s: "open", by: "", a: ourName }, vals));
+    }, it ? "Wish saved" : "Wish added");
+  } }, h("h3", { text: it ? "Edit wish" : "Add a wish" }),
+    field("Item name", f.t), field("Link", f.u), h("div", { class: "two2" }, field("Price", f.pr), field("Store", f.st)), field("Note", f.n),
+    h("label", { style: "flex-direction:row;align-items:center;gap:10px" }, f.top, h("span", { text: "Most wanted" })), msg,
+    h("div", { class: "row", style: "margin-top:12px" }, h("button", { type: "button", class: "btn", text: "Cancel", onclick: closeDialog }), h("button", { class: "btn main", text: "Save" })));
+  form.style.cssText = "display:flex;flex-direction:column;gap:12px";
+  dialog(form); setTimeout(function () { f.t.focus(); }, 0);
+}
+function prefsForm() {
+  var p = wp.prefs;
+  var f = {};
+  [["sizes", "Sizes"], ["colors", "Favorite colors"], ["stores", "Favorite stores"], ["likes", "Likes"], ["avoid", "Please avoid"]].forEach(function (k) {
+    f[k[0]] = h("textarea", { rows: "2", maxlength: "500" }); f[k[0]].value = p[k[0]] || "";
+  });
+  var cards = h("input", { type: "checkbox", style: "width:24px;min-height:24px" }); cards.checked = !!p.cards;
+  var form = h("form", { onsubmit: function (e) {
+    e.preventDefault();
+    var vals = {}; Object.keys(f).forEach(function (k) { vals[k] = f[k].value.trim(); }); vals.cards = cards.checked ? 1 : 0;
+    closeDialog();
+    wishAct(function (m) { m.prefs = Object.assign({}, m.prefs, vals); }, "Preferences saved");
+  } }, h("h3", { text: "Gift preferences" }), field("Sizes", f.sizes), field("Favorite colors", f.colors), field("Favorite stores", f.stores), field("Likes", f.likes), field("Please avoid", f.avoid),
+    h("label", { style: "flex-direction:row;align-items:center;gap:10px" }, cards, h("span", { text: "Gift cards are welcome" })),
+    h("div", { class: "row", style: "margin-top:12px" }, h("button", { type: "button", class: "btn", text: "Cancel", onclick: closeDialog }), h("button", { class: "btn main", text: "Save" })));
+  form.style.cssText = "display:flex;flex-direction:column;gap:12px";
+  dialog(form);
+}
+function createWish() {
+  var note = h("textarea", { rows: "2", maxlength: "300", placeholder: "Optional note for the chat" });
+  var preview = h("div", { class: "preview" });
+  function text() {
+    var t = (ourName || "Someone") + " started " + wp.name + "'s wish list for their birthday on " + shortDate(wp.date) + ". Add ideas or claim a gift: " + pageUrl(wishHash(wp.title, wp.date));
+    return note.value.trim() ? t + "\n" + note.value.trim() : t;
+  }
+  note.oninput = function () { preview.textContent = text(); }; preview.textContent = text();
+  function make(post) {
+    var msgText = text(), tok = pageTok;
+    closeDialog();
+    wishMutate(function (m) { m.bday = wp.date; }).then(function (m) {
+      if (tok !== pageTok) return;
+      wp.exists = true; wp.items = m.items; wp.prefs = m.prefs; drawWish();
+      if (!post) { toast("Wish list created"); return; }
+      return postToChat(msgText).then(function () { toast("Wish list created and posted to the family chat"); }).catch(function () { toast("Wish list created, but it could not be posted to the chat."); });
+    }).catch(function (e) { if (e.message !== "auth") toast("Couldn't create the wish list. Try again."); });
+  }
+  dialog(h("div", { style: "display:flex;flex-direction:column;gap:12px" }, h("h3", { text: "Tell the family chat?" }),
+    h("p", { class: "muted", style: "margin:0", text: "This message would be posted to the GroupMe chat:" }), preview, field("Add a note", note),
+    h("div", { class: "row" }, h("button", { class: "btn main", text: "Create and post", onclick: function () { make(true); } }),
+      h("button", { class: "btn", text: "Create without posting", onclick: function () { make(false); } }),
+      h("button", { class: "btn", text: "Cancel", onclick: closeDialog }))));
 }
 
+// ---------- Event task page ----------
+var tp = null, taskQ = Promise.resolve();
+var STARTERS = {
+  "Potluck": ["Main dish", "Side dish", "Dessert", "Drinks", "Plates and utensils", "Set up tables", "Clean up"],
+  "Party": ["Decorations", "Cake", "Food", "Drinks", "Games or activities", "Set up", "Clean up"],
+  "Holiday": ["Main course", "Side dishes", "Desserts", "Drinks", "Set the table", "Plan the gift exchange", "Clean up"]
+};
+function tKind(t) { return t.kind || (t.who ? "assigned" : "volunteer"); }
+function tDone(t) { return t.done === "1" || t.done === 1 || t.done === true; }
+function mine(t) { return t.event === tp.key; }
+function openTaskPage(title, date) {
+  var tok = ++pageTok;
+  tp = { key: date + "|" + title, title: title, date: date, loaded: false, items: [] };
+  drawTasks();
+  api({ action: "list", kind: "tasks" }).then(function (d) {
+    if (tok !== pageTok) return;
+    tp.items = d.items.filter(mine); tp.loaded = true; drawTasks();
+  }).catch(function (e) { if (e.message !== "auth" && tok === pageTok) $("pageView").append(h("p", { role: "alert", style: "color:#A52A20", text: "Couldn't load the task list. Reload to try again." })); });
+}
+function reloadTasks() { var t = tp; openTaskPage(t.title, t.date); }
+function taskSaveItem(item) {
+  var run = taskQ.then(function () { return api({ action: "save", kind: "tasks", item: item }); });
+  taskQ = run.catch(function () {});
+  return run;
+}
+// Read the saved copy of one task, change it, and save it back
+function taskAct(id, fn, okText, undo) {
+  var tok = pageTok;
+  var loc = tp.items.filter(function (t) { return t.id === id; })[0];
+  if (loc) { fn(loc); drawTasks(); }
+  var run = taskQ.then(function () {
+    return api({ action: "list", kind: "tasks" }).then(function (d) {
+      var rec = d.items.filter(function (t) { return t.id === id; })[0];
+      if (!rec) return d;
+      var copy = Object.assign({}, rec); fn(copy);
+      return api({ action: "save", kind: "tasks", item: copy });
+    });
+  });
+  taskQ = run.catch(function () {});
+  run.then(function (d) {
+    if (tok !== pageTok) return;
+    if (d && d.items) { tp.items = d.items.filter(mine); drawTasks(); }
+    if (okText) toast(okText, undo);
+  }).catch(function (e) { if (e.message === "auth") return; toast("Couldn't save that. Showing what is saved."); if (tok === pageTok) reloadTasks(); });
+}
+function dueInfo(t) {
+  if (!t.due) return null;
+  var d = parseDate(t.due), days = Math.round((d - today) / 864e5);
+  return { text: "Due " + d.toLocaleDateString("en-US", { month: "short", day: "numeric" }), late: days < 0 && !tDone(t), soon: days >= 0 && days <= 3 && !tDone(t) };
+}
+function taskRow(t) {
+  var done = tDone(t), kind = tKind(t), due = dueInfo(t), isMe = same(t.who, ourName);
+  var box = h("button", { class: "check", role: "checkbox", "aria-checked": String(done), "aria-label": (done ? "Mark not done: " : "Mark done: ") + t.name, text: done ? "\u2713" : "",
+    onclick: function () { taskAct(t.id, function (x) { x.done = tDone(x) ? "" : "1"; }); } });
+  var who = null, acts = h("div", { class: "row" });
+  if (kind === "assigned") who = h("span", { class: "st claimed", text: t.who || "Unassigned" });
+  else if (t.who) who = h("span", { class: "st claimed", text: t.who + " \u00b7 volunteered" });
+  else who = h("span", { class: "st open", text: "Open for volunteers" });
+  if (kind === "volunteer" && !t.who && !done) acts.append(h("button", { class: "btn main", text: "Sign me up", onclick: function () {
+    taskAct(t.id, function (x) { if (!x.who) x.who = ourName; });
+  } }));
+  if (kind === "volunteer" && t.who && isMe && !done) acts.append(h("button", { class: "btn", text: "Drop out", onclick: function () { taskAct(t.id, function (x) { if (same(x.who, ourName)) x.who = ""; }); } }));
+  acts.append(h("button", { class: "btn text", text: "Edit", onclick: function () { taskForm(t); } }));
+  acts.append(h("button", { class: "btn text red", text: "Delete", onclick: function () {
+    confirmOver("Delete this task?", t.name, "Delete", function () {
+      tp.items = tp.items.filter(function (x) { return x.id !== t.id; }); drawTasks();
+      var run = taskQ.then(function () { return api({ action: "remove", kind: "tasks", id: t.id }); }); taskQ = run.catch(function () {});
+      run.then(function () { toast("Deleted " + t.name, function () { tp.items.push(t); drawTasks(); taskSaveItem(t).catch(function () { toast("Couldn't restore it."); }); }); })
+        .catch(function () { toast("Couldn't delete that."); reloadTasks(); });
+    }, "Keep it");
+  } }));
+  return h("li", { class: "wi" + (done ? " isdone" : "") }, box,
+    h("div", { class: "wmain" }, h("b", { class: "wt", text: t.name }),
+      h("div", { class: "row", style: "gap:8px" }, who, due ? h("span", { class: "muted" + (due.late ? " late" : ""), text: due.text + (due.late ? " (overdue)" : "") }) : null),
+      t.note ? h("div", { class: "muted", text: t.note }) : null),
+    h("div", { class: "wside" }, acts));
+}
+function postedAt() { try { return Number(localStorage.getItem("posted|" + tp.key)) || 0; } catch (e) { return 0; } }
+function drawTasks() {
+  var box = h("div", { class: "stack" });
+  var d = parseDate(tp.date), items = tp.items;
+  var todo = items.filter(function (t) { return !tDone(t); }), dn = items.filter(tDone);
+  todo.sort(function (a, b) { return (a.due || "9") < (b.due || "9") ? -1 : (a.due || "9") > (b.due || "9") ? 1 : 0; });
+  var late = todo.filter(function (t) { var i = dueInfo(t); return i && i.late; }).length;
+  var open = todo.filter(function (t) { return tKind(t) === "volunteer" && !t.who; }).length;
+  var soon = todo.filter(function (t) { var i = dueInfo(t); return i && i.soon; }).length;
+  var extra = late ? late + " overdue" : open ? open + " open for volunteers" : soon ? soon + " due soon" : "";
+  box.append(h("section", { class: "card hero" }, h("h1", { style: "font-size:34px", text: tp.title }), h("div", { class: "muted", text: longDate(d) }),
+    items.length ? h("div", { style: "margin-top:18px" }, h("div", { class: "row between", style: "margin-bottom:8px" }, h("b", { text: dn.length + " of " + items.length + " tasks done" }), extra ? h("span", { class: "muted" + (late ? " late" : ""), text: extra }) : null), bar(dn.length, items.length, "Tasks done")) : null));
+  if (!tp.loaded) { box.append(h("p", { class: "muted", text: "Loading..." })); showPage(box); return; }
+  if (!items.length) {
+    box.append(h("section", { class: "card" }, h("h2", { text: "No tasks yet" }), h("p", { class: "muted", text: "Start from a list, then change anything you like. Everything starts open for volunteers." }),
+      h("div", { class: "row" }, Object.keys(STARTERS).map(function (k) { return h("button", { class: "btn", text: k + " starter list", onclick: function () { starter(k); } }); }).concat([h("button", { class: "btn main", text: "Add a task", onclick: function () { taskForm(null); } })]))));
+    showPage(box); return;
+  }
+  var when = postedAt();
+  box.append(h("section", { class: "card" },
+    h("div", { class: "row between" }, h("h2", { text: "To do" }), h("div", { class: "row" }, h("button", { class: "btn", text: when ? "Post the list again" : "Text the task list", onclick: postSheet }), h("button", { class: "btn main", text: "Add a task", onclick: function () { taskForm(null); } }))),
+    when ? h("div", { class: "banner", role: "status", text: "Posted to the family chat on " + new Date(when).toLocaleDateString("en-US", { month: "short", day: "numeric" }) + " at " + new Date(when).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) + "." }) : null,
+    todo.length ? h("ul", { class: "wlist" }, todo.map(taskRow)) : h("p", { class: "muted", text: "Everything is done. Nice work." })));
+  if (dn.length) box.append(h("section", { class: "card" }, h("h2", { style: "margin-bottom:8px", text: "Done" }), h("ul", { class: "wlist" }, dn.map(taskRow))));
+  showPage(box);
+}
+function starter(kind) {
+  var tok = pageTok;
+  var made = STARTERS[kind].map(function (n) { return { id: uid(), name: n, event: tp.key, who: "", due: "", note: "", kind: "volunteer", done: "" }; });
+  tp.items = made.slice(); drawTasks();
+  made.reduce(function (p, it) { return p.then(function () { return taskSaveItem(it); }); }, Promise.resolve())
+    .then(function () { if (tok === pageTok) toast(kind + " list added"); })
+    .catch(function (e) { if (e.message !== "auth") { toast("Couldn't add the list. Showing what is saved."); if (tok === pageTok) reloadTasks(); } });
+}
+function taskForm(t) {
+  var f = {
+    name: h("input", { type: "text", maxlength: "120", value: t ? t.name : "" }),
+    due: h("input", { type: "date", value: t ? t.due : "" }),
+    note: h("textarea", { rows: "2", maxlength: "300" }),
+    kind: h("select", {}, h("option", { value: "volunteer", text: "Volunteer (anyone can sign up)" }), h("option", { value: "assigned", text: "Assigned to someone" })),
+    who: h("input", { type: "text", maxlength: "40", list: "nameList", value: t ? t.who : "", placeholder: "Who is doing it?" })
+  };
+  f.note.value = t ? t.note : ""; f.kind.value = t ? tKind(t) : "volunteer";
+  var whoBox = h("div", {}, field("Assigned to", f.who), namesList());
+  var msg = h("p", { role: "alert", style: "margin:0;color:#A52A20;font-size:14px" });
+  function sync() { whoBox.hidden = f.kind.value !== "assigned"; msg.textContent = ""; }
+  f.kind.onchange = sync; sync();
+  var form = h("form", { onsubmit: function (e) {
+    e.preventDefault();
+    var name = f.name.value.trim();
+    if (!name) { msg.textContent = "Give the task a name."; return; }
+    var kind = f.kind.value, who = f.who.value.trim();
+    if (kind === "assigned" && !who) { msg.textContent = "Type who is doing it, or switch to Volunteer."; return; }
+    var item = Object.assign({}, t || { id: uid(), event: tp.key, done: "", who: "" }, { name: name, due: f.due.value, note: f.note.value.trim(), kind: kind });
+    if (kind === "assigned") item.who = who; else if (t && tKind(t) === "assigned") item.who = "";
+    closeDialog();
+    var at = tp.items.map(function (x) { return x.id; }).indexOf(item.id);
+    if (at === -1) tp.items.push(item); else tp.items[at] = item; drawTasks();
+    taskSaveItem(item).then(function (r) { if (r && r.items) { tp.items = r.items.filter(mine); drawTasks(); } toast(t ? "Task saved" : "Task added"); })
+      .catch(function (err) { if (err.message !== "auth") { toast("Couldn't save that. Showing what is saved."); reloadTasks(); } });
+  } }, h("h3", { text: t ? "Edit task" : "Add a task" }), field("Task", f.name), field("Due date (optional)", f.due), field("Note (optional)", f.note), field("Who does it", f.kind), whoBox, msg,
+    h("div", { class: "row", style: "margin-top:12px" }, h("button", { type: "button", class: "btn", text: "Cancel", onclick: closeDialog }), h("button", { class: "btn main", text: "Save" })));
+  form.style.cssText = "display:flex;flex-direction:column;gap:12px";
+  dialog(form); setTimeout(function () { f.name.focus(); }, 0);
+}
+function postSheet() {
+  var note = h("textarea", { rows: "2", maxlength: "200", placeholder: "Optional note for the chat" });
+  var preview = h("div", { class: "preview" });
+  function text() {
+    var lines = tp.items.filter(function (t) { return !tDone(t); }).map(function (t) {
+      return "- " + t.name + (t.who ? " (" + t.who + ")" : " (open, sign up on the site)");
+    });
+    var head = (note.value.trim() ? note.value.trim() + "\n" : "") + tp.title + ", " + shortDate(tp.date) + ". Still to do:\n";
+    var foot = "\n" + pageUrl(taskHash(tp.title, tp.date));
+    var out = head + lines.join("\n") + foot;
+    while (out.length > 880 && lines.length) { lines.pop(); out = head + lines.join("\n") + "\n...and more" + foot; }
+    return out;
+  }
+  note.oninput = function () { preview.textContent = text(); }; preview.textContent = text();
+  dialog(h("div", { style: "display:flex;flex-direction:column;gap:12px" }, h("h3", { text: "Post the task list to the family chat?" }),
+    h("p", { class: "muted", style: "margin:0", text: "This message would be posted to the GroupMe chat:" }), preview, field("Add a note", note),
+    h("div", { class: "row" }, h("button", { class: "btn main", text: "Post to chat", onclick: function () {
+      var msgText = text(), key = tp.key, tok = pageTok;
+      closeDialog();
+      postToChat(msgText).then(function () {
+        try { localStorage.setItem("posted|" + key, String(Date.now())); } catch (e) {}
+        if (tok === pageTok) drawTasks();
+        toast("Posted to the family chat");
+      }).catch(function (e) { if (e.message !== "auth") toast("Couldn't post to the chat."); });
+    } }), h("button", { class: "btn", text: "Cancel", onclick: closeDialog }))));
+}
+// The event card links to the right page for its type
+function taskBox(ev, d) {
+  var birthday = ev.type === "Birthday";
+  return h("a", { class: "btn main", href: birthday ? wishHash(ev.title, ev.date) : taskHash(ev.title, ev.date), text: birthday ? "Open wish list" : "Open task list" });
+}
 // ---------- Gift rotation ----------
 // Households from youngest to oldest. Each household gives to the one "k" steps older, and k goes up by one each year (1 in 2026, up to 5, then back to 1).
 var HOUSES = ["Mason", "Mariah & Rylie", "Camille & Sam", "Caleb & Mal", "Chantel & Drew", "Austin & Chelsea"];
@@ -987,15 +1295,21 @@ var started = false;
 function route() {
   if (!session) { showGate(); return; }
   var m = location.hash.match(/^#\/(recipes|contacts)(?:\/([A-Z]-[A-Z]))?/);
-  $("gate").hidden = true; $("homeView").hidden = !!m; $("bookView").hidden = !m;
+  var mw = location.hash.match(/^#\/wish\/([^\/]+)\/(\d{4}-\d{2}-\d{2})/), mt = location.hash.match(/^#\/tasks\/([^\/]+)\/(\d{4}-\d{2}-\d{2})/);
+  $("gate").hidden = true; $("homeView").hidden = !!(m || mw || mt); $("bookView").hidden = !m; $("pageView").hidden = !(mw || mt);
   if ($("dlg").open) closeDialog();
+  showWho();
+  if (!ourName) askName(false);
   if (m) openBook(m[1], m[2]);
+  else if (mw) { try { openWishPage(decodeURIComponent(mw[1]), mw[2]); } catch (e) { location.hash = ""; } }
+  else if (mt) { try { openTaskPage(decodeURIComponent(mt[1]), mt[2]); } catch (e) { location.hash = ""; } }
   else {
     fit(); renderCal();
-    if (!started) { started = true; loadHome().catch(fail("Couldn't load photos.")); loadBirthdays(); loadNext(); loadEvents(); prefetchTasks(); poll(); }
+    if (!started) { started = true; loadHome().catch(fail("Couldn't load photos.")); loadBirthdays(); loadNext(); loadEvents(); prefetchNames(); cleanupWishes(); poll(); }
   }
   scrollTo(0, 0);
 }
+$("who").onclick = function () { askName(true); };
 addEventListener("hashchange", route);
 addEventListener("focus", function () { if (session && !$("homeView").hidden) { lastTouch = Date.now(); loadEvents(true); loadNext(); } });
 
