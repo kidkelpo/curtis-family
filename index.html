@@ -406,14 +406,18 @@ function openWishes(title) {
   // Apply a change on screen right away, then to the latest saved copy so two people's changes don't overwrite each other
   function change(fn) {
     msg.textContent = ""; fn(state); draw();
-    q = q.then(function () {
+    function attempt() {
       return api({ action: "list", kind: "wishes" }).then(function (d) {
         var rec = d.items.filter(function (i) { return i.id === id; })[0] || {};
         var s = { items: wishItems(rec.wishlist), likes: rec.likes || "" };
         fn(s);
-        return api({ action: "save", kind: "wishes", item: { id: id, name: name, wishlist: JSON.stringify(s.items), likes: s.likes } }).then(function () { state = s; draw(); });
-      }).catch(function () { msg.textContent = "Couldn't save. Try again."; load(); });
-    });
+        return api({ action: "save", kind: "wishes", item: { id: id, name: name, wishlist: JSON.stringify(s.items), likes: s.likes } });
+      });
+    }
+    // Changes are saved one at a time. The screen keeps what you did; a failed save is tried again, then reported.
+    q = q.then(function () {
+      return attempt().catch(function () { return new Promise(function (r) { setTimeout(r, 1200); }).then(attempt); });
+    }).catch(function (err) { msg.textContent = "Couldn't save that change (" + (err && err.message || "error") + "). Close and reopen the list to see what was saved."; });
   }
   function editLikes() {
     var t = h("textarea", { rows: "3", maxlength: "2000", placeholder: "Gift cards, experiences, favorite snacks...", "aria-label": "Likes to be gifted" });
