@@ -370,11 +370,11 @@ function wishItems(raw) {
   return raw.split("\n").map(function (l) { return l.trim(); }).filter(Boolean).map(function (l, n) { return { id: "old" + n, t: l, p: 0 }; });
 }
 // A small confirmation window on top of whatever is open
-function confirmOver(title, text, yes, fn) {
+function confirmOver(title, text, yes, fn, no, cls) {
   var d = h("dialog");
   function shut() { d.close(); d.remove(); }
   d.append(h("div", {}, h("h3", { text: title }), h("p", { text: text }), h("div", { class: "row" },
-    h("button", { class: "btn", text: "Keep it", onclick: shut }), h("button", { class: "btn red", text: yes, onclick: function () { shut(); fn(); } }))));
+    h("button", { class: "btn", text: no || "Keep it", onclick: shut }), h("button", { class: cls || "btn red", text: yes, onclick: function () { shut(); fn(); } }))));
   d.addEventListener("cancel", function () { setTimeout(function () { d.remove(); }, 0); });
   document.body.append(d); d.showModal();
 }
@@ -507,7 +507,7 @@ function taskBox(ev) {
     queueTask(function () { return api({ action: "remove", kind: "tasks", id: t.id }).then(function (r) { setAll(r.items); }).catch(fail); });
   }
   function draw() {
-    list.textContent = "";
+    list.textContent = ""; send.hidden = !tasks.length || tasks.every(function (t) { return t.tmp; });
     if (!tasks.length) list.append(h("p", { class: "muted", text: "No tasks yet." }));
     tasks.forEach(function (t) {
       var row = h("div", { class: "task" }, h("span", {}, h("span", { text: t.name }), h("span", { class: "when muted", text: t.who ? t.who + " has this" : "Open" })));
@@ -518,6 +518,13 @@ function taskBox(ev) {
       list.append(row);
     });
   }
+  var send = h("button", { class: "btn", text: "Send tasks to group chat", onclick: function () {
+    confirmOver("Send to the family chat?", "This posts the task list to the GroupMe group.", "Send", function () {
+      msg.textContent = "";
+      api({ action: "announceTasks", key: key }).then(function () { toast("Sent to the group chat"); })
+        .catch(function (e) { msg.textContent = e.message === "nobot" ? "GroupMe isn't connected yet." : "Couldn't send. Try again."; });
+    }, "Cancel", "btn main");
+  } });
   var form = h("form", { style: "display:flex;flex-direction:column;gap:8px" }, h("b", { text: "Add new task" }), input, assign, h("button", { class: "btn", text: "Add task" }));
   form.onsubmit = function (e) {
     e.preventDefault();
@@ -530,7 +537,7 @@ function taskBox(ev) {
   NAMES.forEach(function (n) { names.append(h("option", { value: n })); });
   if (TASKS) setAll(TASKS); else list.append(h("p", { class: "muted", text: "Loading tasks..." }));
   fetchTasks().then(setAll).catch(function () { if (!TASKS) { list.textContent = ""; msg.textContent = "Couldn't load tasks."; } });
-  return h("div", { style: "display:flex;flex-direction:column;gap:10px" }, h("b", { text: "Tasks" }), list, form, names, msg);
+  return h("div", { style: "display:flex;flex-direction:column;gap:10px" }, h("b", { text: "Tasks" }), list, send, form, names, msg);
 }
 
 // ---------- Gift rotation ----------
