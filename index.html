@@ -191,7 +191,7 @@ body.lock{overflow:hidden}
   <div class="three">
     <section class="card"><div class="row between"><h2 id="bdayTitle"></h2><div class="row"><button class="btn round" id="bdayPrev" aria-label="Previous month">&larr;</button><button class="btn round" id="bdayNext" aria-label="Next month">&rarr;</button><a class="btn calLink" target="_blank" rel="noopener">View in Google</a></div></div><div id="bdays"><p class="muted">Loading...</p></div></section>
     <section class="card"><h2 style="margin-bottom:16px">Other events</h2><div id="nextEvents"><p class="muted">Loading...</p></div></section>
-    <section class="card"><h2 style="margin-bottom:16px">Upcoming holidays</h2><div id="holidays"></div></section>
+    <section class="card"><h2 style="margin-bottom:16px">Upcoming holidays</h2><div id="holidays"></div><button class="btn main" id="giftBtn" style="margin-top:16px;width:100%">View gift rotation</button></section>
   </div>
 
   <section class="card" id="photosCard">
@@ -487,6 +487,26 @@ function taskBox(ev) {
   fetchTasks().then(setAll).catch(function () { if (!TASKS) { list.textContent = ""; msg.textContent = "Couldn't load tasks."; } });
   return h("div", { style: "display:flex;flex-direction:column;gap:10px" }, h("b", { text: "Tasks" }), list, form, names, msg);
 }
+
+// ---------- Gift rotation ----------
+// Households from youngest to oldest. The host moves one household older each year
+// (Camille & Sam in 2026). Each household gives to the one "k" steps older, and k goes up by one each year (1 in 2026, up to 5, then back to 1).
+var HOUSES = ["Mason", "Mariah & Rylie", "Camille & Sam", "Caleb & Mal", "Chantel & Drew", "Austin & Chelsea"];
+function rotation(y) {
+  var k = (((y - 2026) % 5) + 5) % 5 + 1, host = HOUSES[(((y - 2024) % 6) + 6) % 6];
+  return { host: host, gifts: HOUSES.map(function (g, i) { return [g, HOUSES[(i + k) % 6]]; }) };
+}
+function openGifts(y) {
+  var r = rotation(y), list = h("div");
+  r.gifts.forEach(function (p) { list.append(h("div", { class: "line" }, h("span", {}, h("b", { text: p[0] }), (p[0].indexOf("&") > 0 ? " give to " : " gives to "), h("b", { text: p[1] })))); });
+  var title = h("h3", { text: "Gift rotation " + y, style: "margin:0;flex:1;text-align:center" });
+  dialog(h("div", {}, h("div", { class: "row", style: "flex-wrap:nowrap;justify-content:space-between" },
+    h("button", { class: "btn round", "aria-label": "Previous year", text: "\u2190", onclick: function () { openGifts(y - 1); } }), title,
+    h("button", { class: "btn round", "aria-label": "Next year", text: "\u2192", onclick: function () { openGifts(y + 1); } })),
+    h("p", { class: "muted", style: "margin:0;text-align:center", text: "Hosting: " + r.host }),
+    list, h("button", { class: "btn", text: "Close", onclick: closeDialog })));
+}
+$("giftBtn").onclick = function () { openGifts(new Date().getFullYear()); };
 
 // ---------- Next 3 events (not birthdays or holidays) ----------
 function loadNext() {
