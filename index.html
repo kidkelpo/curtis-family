@@ -411,7 +411,7 @@ function taskBox(ev) {
   };
   var input = h("input", { maxlength: "200", placeholder: "Bring dessert", "aria-label": "New task" });
   var names = h("datalist", { id: "taskNames" });
-  var assign = h("input", { maxlength: "60", placeholder: "Optional", "aria-label": "Assigned to", list: "taskNames", autocomplete: "off" });
+  var assign = h("input", { maxlength: "60", placeholder: "Assign to (optional)", "aria-label": "Assign to (optional)", list: "taskNames", autocomplete: "off" });
   function same(a, b) { return !!a && a.toLowerCase() === (b || "").toLowerCase(); }
   function mine(items) { return items.filter(function (t) { return t.event === key; }); }
   function fail() { msg.textContent = "Couldn't save. Try again."; draw(); }
@@ -440,7 +440,7 @@ function taskBox(ev) {
       list.append(row);
     });
   }
-  var form = h("form", { style: "display:flex;flex-direction:column;gap:8px" }, input, assign, h("button", { class: "btn", text: "Add task" }));
+  var form = h("form", { style: "display:flex;flex-direction:column;gap:8px" }, h("b", { text: "Add new task" }), input, assign, h("button", { class: "btn", text: "Add task" }));
   form.onsubmit = function (e) {
     e.preventDefault();
     var name = input.value.trim();
