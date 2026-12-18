@@ -102,7 +102,20 @@ dialog.drawer{margin:0 0 0 auto;height:100%;max-height:100%;border-radius:20px 0
 #gate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
 #gate .card{width:420px;display:flex;flex-direction:column;gap:14px}
 .phone{display:none}
+.desk{display:contents}
+.menuwrap{position:relative}
+#addList{position:absolute;left:0;top:50px;z-index:6;min-width:190px;padding:6px;border-radius:16px;background:#fff;box-shadow:0 12px 32px rgba(28,28,33,.22);display:flex;flex-direction:column}
+#addList button{min-height:46px;border:0;background:none;border-radius:10px;padding:0 14px;text-align:left;font:600 15px 'Plus Jakarta Sans',system-ui,sans-serif;color:#1C1C21;cursor:pointer}
+#addList button:active{background:#F3F2EE}#addList .warn{color:#A52A20}
+#boardCard.full{position:fixed;inset:0;z-index:5;margin:0;border-radius:0;border:0;padding:10px;display:flex;flex-direction:column;height:100vh;height:100dvh;background:#fff}
+#boardCard.full .between{margin-bottom:10px;gap:8px}
+#boardCard.full h2,#boardCard.full .hint,#boardCard.full .desk{display:none}
+#boardCard.full .phone{display:inline-flex}
+#boardCard.full #boardBox{flex:1;min-height:0;max-height:none;margin:0;background:#EFEDE8}
+#boardCard.full #stageSize{margin:0 auto}
+body.lock{overflow:hidden}
 @media(max-width:600px){
+ .desk{display:none}
  .wrap{padding:24px 14px 80px}.card{padding:18px}h1{font-size:40px}.sub h1{font-size:32px}
  .month{gap:2px}.cell{min-height:56px;padding:1px}.cell .ev{height:6px;padding:0;font-size:0}
  #hero{height:320px;flex-basis:100%}#thumbs{grid-template-columns:repeat(5,minmax(0,1fr))}#thumbs button{height:52px}
@@ -136,21 +149,33 @@ dialog.drawer{margin:0 0 0 auto;height:100%;max-height:100%;border-radius:20px 0
 <div class="wrap" id="homeView" hidden>
   <header><h1>Curtis Family</h1><button class="btn text" id="signout">Sign out</button></header>
 
-  <section class="card">
+  <section class="card" id="boardCard">
     <div class="row between"><h2>Whiteboard</h2><div class="row" id="tools">
       <button class="pen" data-c="#1C1C21" aria-label="Black marker" style="background:#1C1C21"></button>
       <button class="pen" data-c="#C8372D" aria-label="Red marker" style="background:#C8372D"></button>
       <button class="pen" data-c="#1F66C1" aria-label="Blue marker" style="background:#1F66C1"></button>
       <button class="pen" data-c="#1E8A4C" aria-label="Green marker" style="background:#1E8A4C"></button>
       <button class="chip" data-c="erase">Eraser</button>
-      <button class="btn main" id="addPhoto">Add photo</button>
-      <button class="btn" id="addNote">Add sticky note</button>
-      <button class="btn" id="clear">Clear board</button>
-      <button class="chip phone" id="zoom" aria-pressed="false">Zoom in</button>
+      <span class="desk">
+        <button class="btn main" id="addPhoto">Add photo</button>
+        <button class="btn" id="addNote">Add sticky note</button>
+        <button class="btn" id="clear">Clear board</button>
+      </span>
+      <div class="phone menuwrap">
+        <button class="btn main" id="addMenu" aria-haspopup="true" aria-expanded="false">Add &#9662;</button>
+        <div id="addList" hidden>
+          <button id="mPhoto">Add photo</button>
+          <button id="mNote">Add sticky note</button>
+          <button id="mClear" class="warn">Clear board</button>
+        </div>
+      </div>
+      <button class="chip" id="zoom" aria-pressed="false" hidden>Zoom in</button>
       <button class="chip" id="pan" aria-pressed="false" hidden>Scroll</button>
+      <button class="btn phone" id="full">Full screen</button>
+      <button class="btn dark" id="done" hidden>Done</button>
     </div></div>
     <div id="boardBox"><div id="stageSize"><div id="stage"><canvas id="canvas" width="1094" height="440" aria-label="Family whiteboard, draw with mouse or finger"></canvas></div></div></div>
-    <p class="muted" style="margin:14px 0 0">Draw with a marker, or add photos and sticky notes and drag them anywhere.</p>
+    <p class="muted hint" style="margin:14px 0 0">Draw with a marker, or add photos and sticky notes and drag them anywhere.</p>
   </section>
 
   <section class="card">
@@ -733,20 +758,38 @@ $("addPhoto").onclick = function () {
     });
   }).catch(function () { msg.textContent = "Couldn't load the folder. Close and try again."; });
 };
+var isFull = false;
 function fit() {
   var box = $("boardBox"), w = box.clientWidth;
   if (!w) return;
-  if (innerWidth >= 600) zoomed = false;
-  scale = zoomed ? 0.8 : w / W;
+  if (!isFull) zoomed = false;
+  scale = zoomed ? 1 : isFull ? Math.min(w / W, box.clientHeight / H) : w / W;
   box.classList.toggle("zoomed", zoomed);
   $("stage").style.transform = "scale(" + scale + ")";
   $("stageSize").style.width = W * scale + "px"; $("stageSize").style.height = H * scale + "px";
-  $("pan").hidden = !zoomed;
-  if (!zoomed) { $("pan").setAttribute("aria-pressed", "false"); $("stage").classList.remove("pan"); }
+  $("zoom").hidden = $("pan").hidden = $("done").hidden = !isFull;
+  $("full").hidden = isFull;
+  $("zoom").setAttribute("aria-pressed", zoomed); $("zoom").textContent = zoomed ? "Fit board" : "Zoom in";
+  if (!zoomed) { $("pan").setAttribute("aria-pressed", "false"); $("stage").classList.remove("pan"); $("pan").hidden = true; }
 }
-$("zoom").onclick = function () { zoomed = !zoomed; this.setAttribute("aria-pressed", zoomed); this.textContent = zoomed ? "Zoom out" : "Zoom in"; fit(); };
+function setFull(on) {
+  isFull = on; zoomed = on && innerHeight > innerWidth;
+  $("boardCard").classList.toggle("full", on); document.body.classList.toggle("lock", on);
+  closeMenu(); $("boardBox").scrollLeft = $("boardBox").scrollTop = 0;
+  fit();
+  if (on) toast("Tip: turn your phone sideways for a bigger board");
+}
+$("full").onclick = function () { setFull(true); };
+$("done").onclick = function () { setFull(false); window.scrollTo(0, $("boardCard").offsetTop - 12); };
+$("zoom").onclick = function () { zoomed = !zoomed; fit(); };
 $("pan").onclick = function () { var p = $("stage").classList.toggle("pan"); this.setAttribute("aria-pressed", p); };
-addEventListener("resize", fit);
+function closeMenu() { $("addList").hidden = true; $("addMenu").setAttribute("aria-expanded", "false"); }
+$("addMenu").onclick = function (e) { e.stopPropagation(); var open = $("addList").hidden; $("addList").hidden = !open; this.setAttribute("aria-expanded", open); };
+[["mPhoto", "addPhoto"], ["mNote", "addNote"], ["mClear", "clear"]].forEach(function (m) { $(m[0]).onclick = function () { closeMenu(); $(m[1]).click(); }; });
+document.addEventListener("click", function (e) { if (!$("addList").hidden && !$("addList").contains(e.target)) closeMenu(); });
+document.addEventListener("keydown", function (e) { if (e.key === "Escape") { if (!$("addList").hidden) closeMenu(); else if (isFull && !$("dlg").open) setFull(false); } });
+var wasTall = innerHeight > innerWidth;
+addEventListener("resize", function () { var tall = innerHeight > innerWidth; if (isFull && tall !== wasTall) zoomed = tall; wasTall = tall; fit(); });
 
 // ---------- Recipes and address book ----------
 var RANGES = ["A-D", "E-H", "I-L", "M-P", "Q-T", "U-Z"];
