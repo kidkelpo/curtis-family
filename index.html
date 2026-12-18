@@ -442,96 +442,92 @@ function prefetchTasks() {
   api({ action: "list", kind: "contacts" }).then(function (d) { NAMES = d.items.filter(function (c) { return c.name; }).map(function (c) { return c.name.split(" ")[0]; }); }).catch(function () {});
 }
 function queueTask(fn) { taskQ = taskQ.then(fn).catch(function () {}); return taskQ; }
-function taskBox(ev) {
-  // Tasks belong to an event by its date and title
-  var key = ev.date + "|" + ev.title, tasks = [];
+// The event card only shows a Tasks button. The list itself opens in a flyout that saves when you tap Save.
+function taskBox(ev, d) {
+  var key = ev.date + "|" + ev.title;
+  var btn = h("button", { class: "btn", text: "Tasks", onclick: function () { openTasks(ev, d); } });
+  function count() { if (TASKS) { var n = TASKS.filter(function (t) { return t.event === key; }).length; btn.textContent = n ? "Tasks (" + n + ")" : "Tasks"; } }
+  count(); fetchTasks().then(count).catch(function () {});
+  return btn;
+}
+function openTasks(ev, d) {
+  var key = ev.date + "|" + ev.title, base = [], draft = [], saving = false, saved = false;
   var list = h("div"), msg = h("p", { role: "alert", style: "margin:0;color:#A52A20;font-size:14px" });
-  // Removing asks first, in a small window on top of the event
-  function confirmRemove(t) {
-    var d = h("dialog");
-    function shut() { d.close(); d.remove(); }
-    d.append(h("div", {}, h("h3", { text: "Remove this task?" }), h("p", { text: t.name + (t.who ? " (" + t.who + " has this)" : "") }),
-      h("div", { class: "row" }, h("button", { class: "btn", text: "Keep it", onclick: shut }),
-        h("button", { class: "btn red", text: "Remove task", onclick: function () {
-          shut(); remove(t);
-        } }))));
-    d.addEventListener("cancel", function () { setTimeout(function () { d.remove(); }, 0); });
-    document.body.append(d); d.showModal();
-  }
-  // Sign up opens its own small window on top of the event
-  function askName(id) {
-    var d = h("dialog"), nameIn = h("input", { maxlength: "60", placeholder: "Enter your name", autocomplete: "off", list: "taskNames", "aria-label": "Enter your name" });
-    function shut() { d.close(); d.remove(); }
-    var f = h("form", {}, h("h3", { text: "Assign to" }), nameIn, h("div", { class: "row" },
-      h("button", { type: "button", class: "btn", text: "Cancel", onclick: shut }), h("button", { class: "btn main", text: "Sign up" })));
-    f.onsubmit = function (e) { e.preventDefault(); var v = nameIn.value.trim(); if (!v) { nameIn.focus(); return; } shut(); claim(id, v, ""); };
-    d.append(f); d.addEventListener("cancel", function () { setTimeout(function () { d.remove(); }, 0); });
-    document.body.append(d); d.showModal(); nameIn.focus();
-  }
   var input = h("input", { maxlength: "200", placeholder: "Bring dessert", "aria-label": "New task" });
   var names = h("datalist", { id: "taskNames" });
   var assign = h("input", { maxlength: "60", placeholder: "Assign to (optional)", "aria-label": "Assign to (optional)", list: "taskNames", autocomplete: "off" });
-  function same(a, b) { return !!a && a.toLowerCase() === (b || "").toLowerCase(); }
-  function mine(items) { return items.filter(function (t) { return t.event === key; }); }
-  function setAll(items) { TASKS = items; tasks = mine(items); draw(); }
-  function fail() { msg.textContent = "Couldn't save. Try again."; fetchTasks().then(setAll).catch(draw); }
-  function patch(id, f) { setAll((TASKS || []).map(function (x) { return x.id === id ? Object.assign({}, x, f) : x; })); }
-  function add(name, who) {
-    msg.textContent = "";
-    var tmp = { id: "tmp" + uid(), name: name, event: key, who: who, tmp: true };
-    setAll((TASKS || []).concat(tmp));
-    queueTask(function () { return api({ action: "save", kind: "tasks", item: { name: name, event: key, who: who } }).then(function (r) { setAll(r.items); }).catch(fail); });
-  }
-  // Check the latest copy first so one sign-up doesn't overwrite another
-  function claim(id, who, expected) {
-    msg.textContent = "";
-    patch(id, { who: who });
-    queueTask(function () {
-      return api({ action: "list", kind: "tasks" }).then(function (d) {
-        var t = d.items.filter(function (x) { return x.id === id; })[0];
-        if (!t || t.who !== expected) { setAll(d.items); msg.textContent = "That task just changed. Take another look."; return; }
-        t.who = who;
-        return api({ action: "save", kind: "tasks", item: t }).then(function (r) { setAll(r.items); });
-      }).catch(fail);
-    });
-  }
-  function remove(t) {
-    msg.textContent = "";
-    setAll((TASKS || []).filter(function (x) { return x.id !== t.id; }));
-    queueTask(function () { return api({ action: "remove", kind: "tasks", id: t.id }).then(function (r) { setAll(r.items); }).catch(fail); });
-  }
-  function draw() {
-    list.textContent = ""; send.hidden = !tasks.length || tasks.every(function (t) { return t.tmp; });
-    if (!tasks.length) list.append(h("p", { class: "muted", text: "No tasks yet." }));
-    tasks.forEach(function (t) {
-      var row = h("div", { class: "task" }, h("span", {}, h("span", { text: t.name }), h("span", { class: "when muted", text: t.who ? t.who + " has this" : "Open" })));
-      if (t.tmp) { row.append(h("span", { class: "muted", text: "Saving..." })); list.append(row); return; }
-      if (!t.who) row.append(h("button", { class: "btn main", text: "Sign up", onclick: function () { askName(t.id); } }));
-      else row.append(h("button", { class: "btn", text: "Drop", onclick: function () { claim(t.id, "", t.who); } }));
-      row.append(h("button", { class: "btn round", "aria-label": "Remove task " + t.name, text: "\u00d7", onclick: function () { confirmRemove(t); } }));
-      list.append(row);
-    });
-  }
+  var saveBtn = h("button", { class: "btn main", text: "Save changes", onclick: save });
   var send = h("button", { class: "btn", text: "Send tasks to group chat", onclick: function () {
-    confirmOver("Send to the family chat?", "This posts the task list to the GroupMe group.", "Send", function () {
+    confirmOver("Send to the family chat?", "This posts the saved task list to the GroupMe group.", "Send", function () {
       msg.textContent = "";
       api({ action: "announceTasks", key: key }).then(function () { toast("Sent to the group chat"); })
         .catch(function (e) { msg.textContent = e.message === "nobot" ? "GroupMe isn't connected yet." : "Couldn't send. Try again."; });
     }, "Cancel", "btn main");
   } });
+  var body = h("div", { style: "display:flex;flex-direction:column;gap:14px;flex:1;overflow:auto" }, h("p", { class: "muted", text: "Loading tasks..." }));
+  function dirty() { return JSON.stringify(draft) !== JSON.stringify(base); }
+  function back() { openEvent(ev, d); }
+  function leave() { if (!dirty()) return back(); confirmOver("Discard changes?", "Your changes to these tasks have not been saved.", "Discard", back, "Keep editing"); }
+  dialog(h("div", { style: "height:100%" }, h("div", { class: "row between", style: "margin:0;flex-wrap:nowrap" }, h("h3", { text: "Tasks: " + ev.title }), h("button", { class: "btn round", "aria-label": "Close", text: "\u00d7", onclick: leave })), body,
+    h("div", { class: "row", style: "flex-wrap:nowrap" }, h("button", { class: "btn", text: "Cancel", onclick: leave }), saveBtn)), true);
+
+  // Sign up opens its own small window on top of the flyout
+  function askName(t) {
+    var dlg = h("dialog"), nameIn = h("input", { maxlength: "60", placeholder: "Enter your name", autocomplete: "off", list: "taskNames", "aria-label": "Enter your name" });
+    function shut() { dlg.close(); dlg.remove(); }
+    var f = h("form", {}, h("h3", { text: "Assign to" }), nameIn, h("div", { class: "row" },
+      h("button", { type: "button", class: "btn", text: "Cancel", onclick: shut }), h("button", { class: "btn main", text: "Sign up" })));
+    f.onsubmit = function (e) { e.preventDefault(); var v = nameIn.value.trim(); if (!v) { nameIn.focus(); return; } shut(); t.who = v; draw(); };
+    dlg.append(f); dlg.addEventListener("cancel", function () { setTimeout(function () { dlg.remove(); }, 0); });
+    document.body.append(dlg); dlg.showModal(); nameIn.focus();
+  }
+  function draw() {
+    list.textContent = ""; send.hidden = dirty() || !base.length;
+    if (!draft.length) list.append(h("p", { class: "muted", text: "No tasks yet." }));
+    draft.forEach(function (t) {
+      var row = h("div", { class: "task" }, h("span", {}, h("span", { text: t.name }), h("span", { class: "when muted", text: t.who ? t.who + " has this" : "Open" })));
+      if (!t.who) row.append(h("button", { class: "btn main", text: "Sign up", onclick: function () { askName(t); } }));
+      else row.append(h("button", { class: "btn", text: "Drop", onclick: function () { t.who = ""; draw(); } }));
+      row.append(h("button", { class: "btn round", "aria-label": "Remove task " + t.name, text: "\u00d7", onclick: function () { draft = draft.filter(function (x) { return x.id !== t.id; }); draw(); } }));
+      list.append(row);
+    });
+  }
   var form = h("form", { style: "display:flex;flex-direction:column;gap:8px" }, h("b", { text: "Add new task" }), input, assign, h("button", { class: "btn", text: "Add task" }));
   form.onsubmit = function (e) {
     e.preventDefault();
-    var name = input.value.trim();
-    if (!name) return;
-    var who = assign.value.trim();
-    input.value = assign.value = "";
-    add(name, who);
+    var name = input.value.trim(); if (!name) return;
+    draft.push({ id: "new" + uid(), name: name, event: key, who: assign.value.trim() });
+    input.value = assign.value = ""; draw();
   };
+  // Save applies only what changed on top of the latest saved copy, so one person's sign-up doesn't overwrite another's
+  function save() {
+    if (saving) return;
+    if (!dirty()) return back();
+    saving = true; saveBtn.disabled = true; saveBtn.textContent = "Saving..."; msg.textContent = "";
+    var was = {}, now = {}, skipped = 0;
+    base.forEach(function (t) { was[t.id] = t; }); draft.forEach(function (t) { now[t.id] = t; });
+    api({ action: "list", kind: "tasks" }).then(function (r) {
+      var latest = {}; r.items.forEach(function (t) { latest[t.id] = t; });
+      var steps = [];
+      base.forEach(function (t) { if (!now[t.id] && latest[t.id]) steps.push({ action: "remove", kind: "tasks", id: t.id }); });
+      base.forEach(function (t) {
+        var n = now[t.id], l = latest[t.id];
+        if (!n || n.who === t.who || !l) return;
+        if (l.who !== t.who) { skipped++; return; }
+        steps.push({ action: "save", kind: "tasks", item: Object.assign({}, l, { who: n.who }) });
+      });
+      draft.forEach(function (t) { if (!was[t.id]) steps.push({ action: "save", kind: "tasks", item: { name: t.name, event: key, who: t.who } }); });
+      return steps.reduce(function (p, s) { return p.then(function () { return api(s); }); }, Promise.resolve());
+    }).then(function () { return fetchTasks(); }).then(function () {
+      toast(skipped ? "Saved. " + skipped + " task(s) were changed by someone else and left as they are." : "Tasks saved"); back();
+    }).catch(function (err) { saving = false; saveBtn.disabled = false; saveBtn.textContent = "Save changes"; msg.textContent = "Couldn't save (" + (err && err.message || "error") + "). Your changes are still here. Try again."; });
+  }
   NAMES.forEach(function (n) { names.append(h("option", { value: n })); });
-  if (TASKS) setAll(TASKS); else list.append(h("p", { class: "muted", text: "Loading tasks..." }));
-  fetchTasks().then(setAll).catch(function () { if (!TASKS) { list.textContent = ""; msg.textContent = "Couldn't load tasks."; } });
-  return h("div", { style: "display:flex;flex-direction:column;gap:10px" }, h("b", { text: "Tasks" }), list, send, form, names, msg);
+  fetchTasks().then(function (items) {
+    base = items.filter(function (t) { return t.event === key; }).map(function (t) { return { id: t.id, name: t.name, event: t.event, who: t.who || "" }; });
+    draft = JSON.parse(JSON.stringify(base));
+    body.textContent = ""; body.append(h("div", {}, h("b", { text: "Tasks" }), list), send, form, names, msg); draw();
+  }).catch(function () { body.textContent = ""; body.append(h("p", { class: "muted", text: "Couldn't load tasks." })); });
 }
 
 // ---------- Gift rotation ----------
@@ -614,7 +610,7 @@ function openDay(d) {
 function openEvent(e, d) {
   var notes = e.notes.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]*>/g, "");
   panel(e.title, [h("div", { class: "card " + e.type }, h("b", { text: e.type }), h("div", { text: longDate(d) }), h("div", { text: e.time || "All day" })),
-    e.where ? h("div", { class: "field", text: e.where }) : null, notes ? h("div", { class: "field", text: notes }) : null, taskBox(e)]);
+    e.where ? h("div", { class: "field", text: e.where }) : null, notes ? h("div", { class: "field", text: notes }) : null, taskBox(e, d)]);
 }
 function renderCal() {
   var y = cursor.getFullYear(), m = cursor.getMonth(), box = $("cal"), last = new Date(y, m + 1, 0).getDate(), n;
