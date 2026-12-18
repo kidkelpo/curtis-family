@@ -395,6 +395,14 @@ function openWishes(title) {
 }
 
 // ---------- Event tasks and sign-ups ----------
+// Tasks and names are fetched ahead of time, and changes show right away while they save in the background
+var TASKS = null, NAMES = [], taskQ = Promise.resolve();
+function fetchTasks() { return api({ action: "list", kind: "tasks" }).then(function (d) { TASKS = d.items; return d.items; }); }
+function prefetchTasks() {
+  fetchTasks().catch(function () {});
+  api({ action: "list", kind: "contacts" }).then(function (d) { NAMES = d.items.filter(function (c) { return c.name; }).map(function (c) { return c.name.split(" ")[0]; }); }).catch(function () {});
+}
+function queueTask(fn) { taskQ = taskQ.then(fn).catch(function () {}); return taskQ; }
 function taskBox(ev) {
   // Tasks belong to an event by its date and title
   var key = ev.date + "|" + ev.title, tasks = [];
@@ -406,8 +414,7 @@ function taskBox(ev) {
     d.append(h("div", {}, h("h3", { text: "Remove this task?" }), h("p", { text: t.name + (t.who ? " (" + t.who + " has this)" : "") }),
       h("div", { class: "row" }, h("button", { class: "btn", text: "Keep it", onclick: shut }),
         h("button", { class: "btn red", text: "Remove task", onclick: function () {
-          shut(); msg.textContent = "";
-          api({ action: "remove", kind: "tasks", id: t.id }).then(function (r) { tasks = mine(r.items); draw(); }).catch(fail);
+          shut(); remove(t);
         } }))));
     d.addEventListener("cancel", function () { setTimeout(function () { d.remove(); }, 0); });
     document.body.append(d); d.showModal();
@@ -427,22 +434,39 @@ function taskBox(ev) {
   var assign = h("input", { maxlength: "60", placeholder: "Assign to (optional)", "aria-label": "Assign to (optional)", list: "taskNames", autocomplete: "off" });
   function same(a, b) { return !!a && a.toLowerCase() === (b || "").toLowerCase(); }
   function mine(items) { return items.filter(function (t) { return t.event === key; }); }
-  function fail() { msg.textContent = "Couldn't save. Try again."; draw(); }
-  function save(t) { msg.textContent = ""; return api({ action: "save", kind: "tasks", item: t }).then(function (r) { tasks = mine(r.items); draw(); }).catch(fail); }
+  function setAll(items) { TASKS = items; tasks = mine(items); draw(); }
+  function fail() { msg.textContent = "Couldn't save. Try again."; fetchTasks().then(setAll).catch(draw); }
+  function patch(id, f) { setAll((TASKS || []).map(function (x) { return x.id === id ? Object.assign({}, x, f) : x; })); }
+  function add(name, who) {
+    msg.textContent = "";
+    var tmp = { id: "tmp" + uid(), name: name, event: key, who: who, tmp: true };
+    setAll((TASKS || []).concat(tmp));
+    queueTask(function () { return api({ action: "save", kind: "tasks", item: { name: name, event: key, who: who } }).then(function (r) { setAll(r.items); }).catch(fail); });
+  }
   // Check the latest copy first so one sign-up doesn't overwrite another
   function claim(id, who, expected) {
     msg.textContent = "";
-    api({ action: "list", kind: "tasks" }).then(function (d) {
-      var t = d.items.filter(function (x) { return x.id === id; })[0];
-      if (!t || t.who !== expected) { tasks = mine(d.items); draw(); msg.textContent = "That task just changed. Take another look."; return; }
-      t.who = who; return save(t);
-    }).catch(fail);
+    patch(id, { who: who });
+    queueTask(function () {
+      return api({ action: "list", kind: "tasks" }).then(function (d) {
+        var t = d.items.filter(function (x) { return x.id === id; })[0];
+        if (!t || t.who !== expected) { setAll(d.items); msg.textContent = "That task just changed. Take another look."; return; }
+        t.who = who;
+        return api({ action: "save", kind: "tasks", item: t }).then(function (r) { setAll(r.items); });
+      }).catch(fail);
+    });
+  }
+  function remove(t) {
+    msg.textContent = "";
+    setAll((TASKS || []).filter(function (x) { return x.id !== t.id; }));
+    queueTask(function () { return api({ action: "remove", kind: "tasks", id: t.id }).then(function (r) { setAll(r.items); }).catch(fail); });
   }
   function draw() {
     list.textContent = "";
     if (!tasks.length) list.append(h("p", { class: "muted", text: "No tasks yet." }));
     tasks.forEach(function (t) {
       var row = h("div", { class: "task" }, h("span", {}, h("span", { text: t.name }), h("span", { class: "when muted", text: t.who ? t.who + " has this" : "Open" })));
+      if (t.tmp) { row.append(h("span", { class: "muted", text: "Saving..." })); list.append(row); return; }
       if (!t.who) row.append(h("button", { class: "btn main", text: "Sign up", onclick: function () { askName(t.id); } }));
       else row.append(h("button", { class: "btn", text: "Drop", onclick: function () { claim(t.id, "", t.who); } }));
       row.append(h("button", { class: "btn round", "aria-label": "Remove task " + t.name, text: "\u00d7", onclick: function () { confirmRemove(t); } }));
@@ -456,12 +480,11 @@ function taskBox(ev) {
     if (!name) return;
     var who = assign.value.trim();
     input.value = assign.value = "";
-    save({ name: name, event: key, who: who });
+    add(name, who);
   };
-  api({ action: "list", kind: "contacts" }).then(function (d) { d.items.forEach(function (c) { if (c.name) names.append(h("option", { value: c.name.split(" ")[0] })); }); }).catch(function () {});
-  list.append(h("p", { class: "muted", text: "Loading tasks..." }));
-  api({ action: "list", kind: "tasks" }).then(function (d) { tasks = mine(d.items); draw(); })
-    .catch(function () { list.textContent = ""; msg.textContent = "Couldn't load tasks."; });
+  NAMES.forEach(function (n) { names.append(h("option", { value: n })); });
+  if (TASKS) setAll(TASKS); else list.append(h("p", { class: "muted", text: "Loading tasks..." }));
+  fetchTasks().then(setAll).catch(function () { if (!TASKS) { list.textContent = ""; msg.textContent = "Couldn't load tasks."; } });
   return h("div", { style: "display:flex;flex-direction:column;gap:10px" }, h("b", { text: "Tasks" }), list, form, names, msg);
 }
 
@@ -909,7 +932,7 @@ function route() {
   if (m) openBook(m[1], m[2]);
   else {
     fit(); renderCal();
-    if (!started) { started = true; loadHome().catch(fail("Couldn't load photos.")); loadBirthdays(); loadNext(); loadEvents(); poll(); }
+    if (!started) { started = true; loadHome().catch(fail("Couldn't load photos.")); loadBirthdays(); loadNext(); loadEvents(); prefetchTasks(); poll(); }
   }
   scrollTo(0, 0);
 }
