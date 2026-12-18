@@ -401,7 +401,10 @@ function taskBox(ev) {
   var key = ev.date + "|" + ev.title, tasks = [];
   var list = h("div"), msg = h("p", { role: "alert", style: "margin:0;color:#A52A20;font-size:14px" });
   var me = h("input", { maxlength: "60", placeholder: "Your name", autocomplete: "given-name" });
-  var input = h("input", { maxlength: "200", placeholder: "Bring dessert" });
+  var input = h("input", { maxlength: "200", placeholder: "Bring dessert", "aria-label": "New task" });
+  var names = h("datalist", { id: "taskNames" });
+  var assign = h("input", { maxlength: "60", placeholder: "Assign to (blank = open for sign-up)", "aria-label": "Assign to", list: "taskNames", autocomplete: "off" });
+  function same(a, b) { return !!a && a.toLowerCase() === (b || "").toLowerCase(); }
   me.value = myName();
   me.oninput = function () { try { localStorage.setItem("ourFamilyName", me.value.trim()); } catch (e) {} draw(); };
   function mine(items) { return items.filter(function (t) { return t.event === key; }); }
@@ -426,7 +429,7 @@ function taskBox(ev) {
         if (!who) { msg.textContent = "Add your name first."; me.focus(); return; }
         claim(t.id, who, "");
       } }));
-      else if (t.who === me.value.trim()) row.append(h("button", { class: "btn", text: "Drop", onclick: function () { claim(t.id, "", t.who); } }));
+      else if (same(t.who, me.value.trim())) row.append(h("button", { class: "btn", text: "Drop", onclick: function () { claim(t.id, "", t.who); } }));
       row.append(h("button", { class: "btn round", "aria-label": "Remove task " + t.name, text: "\u00d7", onclick: function () {
         if (this.textContent !== "?") { this.textContent = "?"; this.title = "Tap again to remove"; msg.textContent = "Tap ? again to remove that task."; return; }
         msg.textContent = "";
@@ -435,18 +438,20 @@ function taskBox(ev) {
       list.append(row);
     });
   }
-  var form = h("form", { class: "row", style: "flex-wrap:nowrap" }, input, h("button", { class: "btn", text: "Add" }));
+  var form = h("form", { style: "display:flex;flex-direction:column;gap:8px" }, input, assign, h("button", { class: "btn", text: "Add task" }));
   form.onsubmit = function (e) {
     e.preventDefault();
     var name = input.value.trim();
     if (!name) return;
-    input.value = "";
-    save({ name: name, event: key, who: "" });
+    var who = assign.value.trim();
+    input.value = assign.value = "";
+    save({ name: name, event: key, who: who });
   };
+  api({ action: "list", kind: "contacts" }).then(function (d) { d.items.forEach(function (c) { if (c.name) names.append(h("option", { value: c.name.split(" ")[0] })); }); }).catch(function () {});
   list.append(h("p", { class: "muted", text: "Loading tasks..." }));
   api({ action: "list", kind: "tasks" }).then(function (d) { tasks = mine(d.items); draw(); })
     .catch(function () { list.textContent = ""; msg.textContent = "Couldn't load tasks."; });
-  return h("div", { style: "display:flex;flex-direction:column;gap:10px" }, h("b", { text: "Tasks" }), list, form, h("label", { text: "Signing up as" }, me), msg);
+  return h("div", { style: "display:flex;flex-direction:column;gap:10px" }, h("b", { text: "Tasks" }), list, form, names, h("label", { text: "Signing up as" }, me), msg);
 }
 
 // ---------- Next 3 events (not birthdays or holidays) ----------
