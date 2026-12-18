@@ -489,12 +489,11 @@ function taskBox(ev) {
 }
 
 // ---------- Gift rotation ----------
-// Households from youngest to oldest. The host moves one household older each year
-// (Camille & Sam in 2026). Each household gives to the one "k" steps older, and k goes up by one each year (1 in 2026, up to 5, then back to 1).
+// Households from youngest to oldest. Each household gives to the one "k" steps older, and k goes up by one each year (1 in 2026, up to 5, then back to 1).
 var HOUSES = ["Mason", "Mariah & Rylie", "Camille & Sam", "Caleb & Mal", "Chantel & Drew", "Austin & Chelsea"];
 function rotation(y) {
-  var k = (((y - 2026) % 5) + 5) % 5 + 1, host = HOUSES[(((y - 2024) % 6) + 6) % 6];
-  return { host: host, gifts: HOUSES.map(function (g, i) { return [g, HOUSES[(i + k) % 6]]; }) };
+  var k = (((y - 2026) % 5) + 5) % 5 + 1;
+  return { gifts: HOUSES.map(function (g, i) { return [g, HOUSES[(i + k) % 6]]; }) };
 }
 function openGifts(y) {
   var r = rotation(y), list = h("div");
@@ -503,7 +502,6 @@ function openGifts(y) {
   dialog(h("div", {}, h("div", { class: "row", style: "flex-wrap:nowrap;justify-content:space-between" },
     h("button", { class: "btn round", "aria-label": "Previous year", text: "\u2190", onclick: function () { openGifts(y - 1); } }), title,
     h("button", { class: "btn round", "aria-label": "Next year", text: "\u2192", onclick: function () { openGifts(y + 1); } })),
-    h("p", { class: "muted", style: "margin:0;text-align:center", text: "Hosting: " + r.host }),
     list, h("button", { class: "btn", text: "Close", onclick: closeDialog })));
 }
 $("giftBtn").onclick = function () { openGifts(new Date().getFullYear()); };
