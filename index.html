@@ -399,6 +399,19 @@ function taskBox(ev) {
   // Tasks belong to an event by its date and title
   var key = ev.date + "|" + ev.title, tasks = [];
   var list = h("div"), msg = h("p", { role: "alert", style: "margin:0;color:#A52A20;font-size:14px" });
+  // Removing asks first, in a small window on top of the event
+  function confirmRemove(t) {
+    var d = h("dialog");
+    function shut() { d.close(); d.remove(); }
+    d.append(h("div", {}, h("h3", { text: "Remove this task?" }), h("p", { text: t.name + (t.who ? " (" + t.who + " has this)" : "") }),
+      h("div", { class: "row" }, h("button", { class: "btn", text: "Keep it", onclick: shut }),
+        h("button", { class: "btn red", text: "Remove task", onclick: function () {
+          shut(); msg.textContent = "";
+          api({ action: "remove", kind: "tasks", id: t.id }).then(function (r) { tasks = mine(r.items); draw(); }).catch(fail);
+        } }))));
+    d.addEventListener("cancel", function () { setTimeout(function () { d.remove(); }, 0); });
+    document.body.append(d); d.showModal();
+  }
   // Sign up opens its own small window on top of the event
   function askName(id) {
     var d = h("dialog"), nameIn = h("input", { maxlength: "60", placeholder: "Enter your name", autocomplete: "off", list: "taskNames", "aria-label": "Enter your name" });
@@ -432,11 +445,7 @@ function taskBox(ev) {
       var row = h("div", { class: "task" }, h("span", {}, h("span", { text: t.name }), h("span", { class: "when muted", text: t.who ? t.who + " has this" : "Open" })));
       if (!t.who) row.append(h("button", { class: "btn main", text: "Sign up", onclick: function () { askName(t.id); } }));
       else row.append(h("button", { class: "btn", text: "Drop", onclick: function () { claim(t.id, "", t.who); } }));
-      row.append(h("button", { class: "btn round", "aria-label": "Remove task " + t.name, text: "\u00d7", onclick: function () {
-        if (this.textContent !== "?") { this.textContent = "?"; this.title = "Tap again to remove"; msg.textContent = "Tap ? again to remove that task."; return; }
-        msg.textContent = "";
-        api({ action: "remove", kind: "tasks", id: t.id }).then(function (r) { tasks = mine(r.items); draw(); }).catch(fail);
-      } }));
+      row.append(h("button", { class: "btn round", "aria-label": "Remove task " + t.name, text: "\u00d7", onclick: function () { confirmRemove(t); } }));
       list.append(row);
     });
   }
