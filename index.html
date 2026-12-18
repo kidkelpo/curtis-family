@@ -400,13 +400,22 @@ function taskBox(ev) {
   // Tasks belong to an event by its date and title
   var key = ev.date + "|" + ev.title, tasks = [];
   var list = h("div"), msg = h("p", { role: "alert", style: "margin:0;color:#A52A20;font-size:14px" });
-  var me = h("input", { maxlength: "60", placeholder: "Your name", autocomplete: "given-name" });
+  var me = { value: myName() };
+  var ask = h("form", { hidden: "", style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" });
+  var nameIn = h("input", { maxlength: "60", placeholder: "Your name", autocomplete: "given-name", "aria-label": "Your name", style: "flex:1;min-width:140px" });
+  var pending = null;
+  function setName(v) { me.value = v; try { localStorage.setItem("ourFamilyName", v); } catch (e) {} }
+  ask.append(h("span", { class: "muted", text: "Who is signing up?" }), nameIn, h("button", { class: "btn main", text: "Sign up" }), h("button", { type: "button", class: "btn", text: "Cancel", onclick: function () { pending = null; ask.hidden = true; } }));
+  ask.onsubmit = function (e) {
+    e.preventDefault();
+    var v = nameIn.value.trim();
+    if (!v || !pending) return;
+    setName(v); ask.hidden = true; var id = pending; pending = null; claim(id, v, "");
+  };
   var input = h("input", { maxlength: "200", placeholder: "Bring dessert", "aria-label": "New task" });
   var names = h("datalist", { id: "taskNames" });
   var assign = h("input", { maxlength: "60", placeholder: "Assign to (blank = open for sign-up)", "aria-label": "Assign to", list: "taskNames", autocomplete: "off" });
   function same(a, b) { return !!a && a.toLowerCase() === (b || "").toLowerCase(); }
-  me.value = myName();
-  me.oninput = function () { try { localStorage.setItem("ourFamilyName", me.value.trim()); } catch (e) {} draw(); };
   function mine(items) { return items.filter(function (t) { return t.event === key; }); }
   function fail() { msg.textContent = "Couldn't save. Try again."; draw(); }
   function save(t) { msg.textContent = ""; return api({ action: "save", kind: "tasks", item: t }).then(function (r) { tasks = mine(r.items); draw(); }).catch(fail); }
@@ -419,14 +428,16 @@ function taskBox(ev) {
       t.who = who; return save(t);
     }).catch(fail);
   }
+  var you = h("p", { class: "muted", style: "margin:0" });
   function draw() {
-    list.textContent = "";
+    list.textContent = ""; you.textContent = "";
+    if (me.value) you.append("You are " + me.value + ". ", h("button", { type: "button", class: "btn text", text: "Not you?", onclick: function () { setName(""); draw(); } }));
     if (!tasks.length) list.append(h("p", { class: "muted", text: "No tasks yet." }));
     tasks.forEach(function (t) {
       var row = h("div", { class: "task" }, h("span", {}, h("span", { text: t.name }), h("span", { class: "when muted", text: t.who ? t.who + " has this" : "Open" })));
       if (!t.who) row.append(h("button", { class: "btn main", text: "Sign up", onclick: function () {
         var who = me.value.trim();
-        if (!who) { msg.textContent = "Add your name first."; me.focus(); return; }
+        if (!who) { pending = t.id; ask.hidden = false; nameIn.focus(); return; }
         claim(t.id, who, "");
       } }));
       else if (same(t.who, me.value.trim())) row.append(h("button", { class: "btn", text: "Drop", onclick: function () { claim(t.id, "", t.who); } }));
@@ -451,7 +462,7 @@ function taskBox(ev) {
   list.append(h("p", { class: "muted", text: "Loading tasks..." }));
   api({ action: "list", kind: "tasks" }).then(function (d) { tasks = mine(d.items); draw(); })
     .catch(function () { list.textContent = ""; msg.textContent = "Couldn't load tasks."; });
-  return h("div", { style: "display:flex;flex-direction:column;gap:10px" }, h("b", { text: "Tasks" }), list, form, names, h("label", { text: "Signing up as" }, me), msg);
+  return h("div", { style: "display:flex;flex-direction:column;gap:10px" }, h("b", { text: "Tasks" }), list, you, ask, form, names, msg);
 }
 
 // ---------- Next 3 events (not birthdays or holidays) ----------
